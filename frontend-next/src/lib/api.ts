@@ -1,0 +1,260 @@
+import type {
+  AuthResponse,
+  CartResponse,
+  CheckoutResponse,
+  Order,
+  OrdersListResponse,
+  Product,
+  ProductCategory,
+  ProfileResponse,
+  SemanticSearchResponse,
+  ShippingAddress,
+  VerifyPaymentResponse,
+} from './types';
+
+export function getApiBaseUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_API_URL?.trim() || 'http://localhost:5000';
+  return raw.replace(/\/+$/, '');
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly retryAfterSec?: number;
+
+  constructor(message: string, status: number, retryAfterSec?: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.retryAfterSec = retryAfterSec;
+  }
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  token?: string | null;
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+  cache?: RequestCache;
+  signal?: AbortSignal;
+}
+
+async function parseErrorMessage(response: Response): Promise<string> {
+  try {
+    const json = (await response.json()) as { message?: string | string[]; error?: string };
+    if (Array.isArray(json.message) && json.message.length > 0) {
+      return json.message.join('. ');
+    }
+    if (typeof json.message === 'string' && json.message.trim()) {
+      return json.message;
+    }
+    if (typeof json.error === 'string' && json.error.trim()) {
+      return json.error;
+    }
+  } catch {
+    // Response was not JSON.
+  }
+  return `Request failed with status ${response.status}`;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+  const headers: Record<string, string> = {
+    ...(options.headers ?? {}),
+  };
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+
+  const controller = new AbortController();
+  const timeout = options.timeoutMs ?? 12_000;
+  const timer = setTimeout(() => controller.abort(), timeout);
+
+  if (options.signal) {
+    if (options.signal.aborted) {
+      controller.abort();
+    } else {
+      options.signal.addEventListener('abort', () => controller.abort(), {
+        once: true,
+      });
+    }
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      cache: options.cache ?? 'no-store',
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const retryHeader = response.headers.get('Retry-After');
+      const retryAfterSec = retryHeader ? Number(retryHeader) : undefined;
+      const message = await parseErrorMessage(response);
+      throw new ApiError(
+        message,
+        response.status,
+        Number.isFinite(retryAfterSec) ? retryAfterSec : undefined,
+      );
+    }
+
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function safeServerFetch<T>(
+  path: string,
+  fallback: T,
+  timeoutMs = 5_000,
+): Promise<{ data: T; unavailable: boolean }> {
+  try {
+    const data = await apiFetch<T>(path, { timeoutMs, cache: 'no-store' });
+    return { data, unavailable: false };
+  } catch {
+    return { data: fallback, unavailable: true };
+  }
+}
+
+// --- Products ---
+export const fetchProducts = (category?: ProductCategory) =>
+  apiFetch<Product[]>(
+    category ? `/api/products?category=${category}` : '/api/products',
+  );
+
+export const fetchNewCollections = () =>
+  safeServerFetch<Product[]>('/api/products/new-collections', []);
+
+export const fetchPopularInMen = () =>
+  safeServerFetch<Product[]>('/api/products/popular/men', []);
+
+export const fetchProductById = (id: number) =>
+  safeServerFetch<Product | null>(`/api/products/${id}`, null);
+
+export const semanticSearchProducts = (params: {
+  q: string;
+  category?: ProductCategory;
+  minPrice?: number;
+  maxPrice?: number;
+  limit?: number;
+  inStockOnly?: boolean;
+}) => {
+  const sp = new URLSearchParams();
+  sp.set('q', params.q);
+  if (params.category) sp.set('category', params.category);
+  if (params.minPrice !== undefined) sp.set('minPrice', String(params.minPrice));
+  if (params.maxPrice !== undefined) sp.set('maxPrice', String(params.maxPrice));
+  if (params.limit !== undefined) sp.set('limit', String(params.limit));
+  if (params.inStockOnly !== undefined) {
+    sp.set('inStockOnly', String(params.inStockOnly));
+  }
+  return apiFetch<SemanticSearchResponse>(
+    `/api/products/semantic-search?${sp.toString()}`,
+    { timeoutMs: 20_000 },
+  );
+};
+
+// --- Auth ---
+export const signupRequest = (payload: {
+  name: string;
+  email: string;
+  password: string;
+}) =>
+  apiFetch<AuthResponse>('/api/auth/signup', {
+    method: 'POST',
+    body: payload,
+  });
+
+export const loginRequest = (payload: { email: string; password: string }) =>
+  apiFetch<AuthResponse>('/api/auth/login', {
+    method: 'POST',
+    body: payload,
+  });
+
+export const fetchMe = (token: string) =>
+  apiFetch<ProfileResponse>('/api/auth/me', { token });
+
+// --- Cart ---
+export const fetchCart = (token: string) =>
+  apiFetch<CartResponse>('/api/cart', { token });
+
+export const addCartItem = (
+  token: string,
+  payload: { productId: number; quantity?: number },
+) =>
+  apiFetch<CartResponse>('/api/cart/items', {
+    method: 'POST',
+    body: payload,
+    token,
+  });
+
+export const removeCartItem = (
+  token: string,
+  productId: number,
+  decrement = false,
+) =>
+  apiFetch<CartResponse>(
+    `/api/cart/items/${productId}${decrement ? '?decrement=true' : ''}`,
+    {
+      method: 'DELETE',
+      token,
+    },
+  );
+
+// --- Orders ---
+export const checkoutOrder = (
+  token: string,
+  payload: {
+    shippingAddress: ShippingAddress;
+    items?: Array<{ productId: number; quantity: number }>;
+  },
+  idempotencyKey: string,
+) =>
+  apiFetch<CheckoutResponse>('/api/orders/checkout', {
+    method: 'POST',
+    body: payload,
+    token,
+    headers: {
+      'Idempotency-Key': idempotencyKey,
+    },
+    timeoutMs: 20_000,
+  });
+
+export const verifyOrderPayment = (
+  token: string,
+  payload: {
+    orderId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  },
+) =>
+  apiFetch<VerifyPaymentResponse>('/api/orders/verify', {
+    method: 'POST',
+    body: payload,
+    token,
+  });
+
+export const fetchMyOrders = (token: string, page = 1, limit = 10) =>
+  apiFetch<OrdersListResponse>(`/api/orders/my?page=${page}&limit=${limit}`, {
+    token,
+  });
+
+export const fetchOrderById = (token: string, orderId: string) =>
+  apiFetch<Order>(`/api/orders/${orderId}`, { token });
+
+export const cancelOrderById = (token: string, orderId: string) =>
+  apiFetch<{ success: boolean; order: Order }>(`/api/orders/${orderId}/cancel`, {
+    method: 'POST',
+    token,
+  });
