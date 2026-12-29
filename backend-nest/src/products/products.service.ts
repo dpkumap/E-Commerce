@@ -4,27 +4,50 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, PipelineStage } from 'mongoose';
+import { EmbeddingsService } from '../embeddings/embeddings.service';
+import {
+  buildProductEmbeddingText,
+  ProductEmbeddingInput,
+} from '../embeddings/product-embedding-text';
 import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
+import { SemanticSearchDto } from './dto/semantic-search.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { Counter, CounterDocument } from './schemas/counter.schema';
 import { Product, ProductDocument } from './schemas/product.schema';
 
 const PRODUCT_COUNTER_ID = 'productId';
+const SEARCHABLE_FIELDS: ReadonlyArray<keyof UpdateProductDto> = [
+  'name',
+  'category',
+  'new_price',
+  'description',
+  'tags',
+];
 
 @Injectable()
 export class ProductsService implements OnModuleInit {
   private readonly logger = new Logger(ProductsService.name);
+  private readonly vectorIndexName: string;
 
   constructor(
     @InjectModel(Product.name)
     private readonly productModel: Model<ProductDocument>,
     @InjectModel(Counter.name)
     private readonly counterModel: Model<CounterDocument>,
-  ) {}
+    private readonly embeddingsService: EmbeddingsService,
+    private readonly configService: ConfigService,
+  ) {
+    this.vectorIndexName = this.configService.get<string>(
+      'ATLAS_VECTOR_INDEX_NAME',
+      'product_vector_index',
+    );
+  }
 
   async onModuleInit(): Promise<void> {
     await this.seedProductCounter();
@@ -58,12 +81,35 @@ export class ProductsService implements OnModuleInit {
     return counter.seq;
   }
 
+  private async tryGenerateProductEmbedding(
+    productId: number,
+    input: ProductEmbeddingInput,
+    context: 'create' | 'update',
+  ): Promise<number[] | undefined> {
+    if (!this.embeddingsService.isConfigured()) {
+      this.logger.warn(
+        `Skipping embedding generation on product ${context} (id=${productId}): GEMINI_API_KEY is not configured.`,
+      );
+      return undefined;
+    }
+
+    try {
+      const text = buildProductEmbeddingText(input);
+      return await this.embeddingsService.embedText(text, 'document', {
+        title: input.name,
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.warn(
+        `Failed to refresh embedding on product ${context} (id=${productId}); product write will still proceed. Reason: ${detail}`,
+      );
+      return undefined;
+    }
+  }
+
   async findAll(query: QueryProductsDto) {
     const filter = query.category ? { category: query.category } : {};
-    return this.productModel
-      .find(filter)
-      .sort({ date: -1 })
-      .lean();
+    return this.productModel.find(filter).sort({ date: -1 }).lean();
   }
 
   async findNewCollections() {
@@ -82,6 +128,104 @@ export class ProductsService implements OnModuleInit {
       .lean();
   }
 
+  async semanticSearch(dto: SemanticSearchDto) {
+    if (
+      dto.minPrice !== undefined &&
+      dto.maxPrice !== undefined &&
+      dto.minPrice > dto.maxPrice
+    ) {
+      throw new BadRequestException(
+        'minPrice cannot be greater than maxPrice.',
+      );
+    }
+
+    const limit = dto.limit ?? 8;
+    const numCandidates = Math.max(limit * 10, 50);
+    const queryVector = await this.embeddingsService.embedText(dto.q, 'query');
+
+    const vectorFilter: Record<string, unknown> = { available: true };
+    if (dto.category) {
+      vectorFilter.category = dto.category;
+    }
+    if (dto.minPrice !== undefined || dto.maxPrice !== undefined) {
+      const priceFilter: Record<string, number> = {};
+      if (dto.minPrice !== undefined) {
+        priceFilter.$gte = dto.minPrice;
+      }
+      if (dto.maxPrice !== undefined) {
+        priceFilter.$lte = dto.maxPrice;
+      }
+      vectorFilter.new_price = priceFilter;
+    }
+
+    const pipeline: PipelineStage[] = [
+      {
+        $vectorSearch: {
+          index: this.vectorIndexName,
+          path: 'embedding',
+          queryVector,
+          numCandidates,
+          limit,
+          filter: vectorFilter,
+        },
+      },
+      {
+        // Inclusion projection matches standard product endpoints (_id included)
+        // and guarantees `embedding` is never returned.
+        $project: {
+          _id: 1,
+          id: 1,
+          name: 1,
+          image: 1,
+          category: 1,
+          new_price: 1,
+          old_price: 1,
+          date: 1,
+          available: 1,
+          description: 1,
+          tags: 1,
+          stock: 1,
+          score: { $meta: 'vectorSearchScore' },
+        },
+      },
+    ];
+
+    try {
+      const results = await this.productModel.aggregate(pipeline);
+      return {
+        query: dto.q,
+        count: results.length,
+        results,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? Number((error as { code?: unknown }).code)
+          : undefined;
+
+      this.logger.error(
+        `Atlas $vectorSearch failed (index=${this.vectorIndexName}, code=${code ?? 'n/a'}): ${message}`,
+      );
+
+      const lowerMsg = message.toLowerCase();
+      if (
+        code === 291 ||
+        code === 40324 ||
+        lowerMsg.includes('index') ||
+        lowerMsg.includes('vectorsearch') ||
+        lowerMsg.includes('dimension') ||
+        lowerMsg.includes('atlas')
+      ) {
+        throw new ServiceUnavailableException(
+          `Vector search index "${this.vectorIndexName}" is unavailable or misconfigured. Ensure it exists on collection "products", is Active, and matches numDimensions=${this.embeddingsService.getDimensions()}.`,
+        );
+      }
+
+      throw error;
+    }
+  }
+
   async findByNumericId(id: number) {
     const product = await this.productModel.findOne({ id }).lean();
     if (!product) {
@@ -92,17 +236,35 @@ export class ProductsService implements OnModuleInit {
 
   async create(dto: CreateProductDto) {
     const id = await this.getNextProductId();
+    const name = dto.name.trim();
+    const image = dto.image.trim();
+    const description = dto.description?.trim();
+    const tags = dto.tags?.map((tag) => tag.trim()).filter(Boolean) ?? [];
+
+    const embedding = await this.tryGenerateProductEmbedding(
+      id,
+      {
+        name,
+        category: dto.category,
+        new_price: dto.new_price,
+        description,
+        tags,
+      },
+      'create',
+    );
+
     const product = await this.productModel.create({
       id,
-      name: dto.name.trim(),
-      image: dto.image.trim(),
+      name,
+      image,
       category: dto.category,
       new_price: dto.new_price,
       old_price: dto.old_price,
       available: dto.available ?? true,
-      description: dto.description?.trim(),
-      tags: dto.tags?.map((tag) => tag.trim()).filter(Boolean) ?? [],
+      description,
+      tags,
       stock: dto.stock ?? 10,
+      ...(embedding ? { embedding } : {}),
     });
 
     const obj = product.toObject();
@@ -113,6 +275,11 @@ export class ProductsService implements OnModuleInit {
   async update(id: number, dto: UpdateProductDto) {
     if (Object.keys(dto).length === 0) {
       throw new BadRequestException('No update fields provided');
+    }
+
+    const existing = await this.productModel.findOne({ id }).lean();
+    if (!existing) {
+      throw new NotFoundException(`Product with id ${id} not found`);
     }
 
     const updatePayload: Record<string, unknown> = { ...dto };
@@ -126,8 +293,40 @@ export class ProductsService implements OnModuleInit {
       updatePayload.tags = dto.tags.map((tag) => tag.trim()).filter(Boolean);
     }
 
+    const shouldRefreshEmbedding = SEARCHABLE_FIELDS.some(
+      (field) => dto[field] !== undefined,
+    );
+
+    if (shouldRefreshEmbedding) {
+      const mergedInput: ProductEmbeddingInput = {
+        name: (updatePayload.name as string | undefined) ?? existing.name,
+        category:
+          (updatePayload.category as ProductEmbeddingInput['category']) ??
+          existing.category,
+        new_price:
+          (updatePayload.new_price as number | undefined) ?? existing.new_price,
+        description:
+          (updatePayload.description as string | undefined) ??
+          existing.description,
+        tags: (updatePayload.tags as string[] | undefined) ?? existing.tags,
+      };
+
+      const embedding = await this.tryGenerateProductEmbedding(
+        id,
+        mergedInput,
+        'update',
+      );
+      if (embedding) {
+        updatePayload.embedding = embedding;
+      }
+    }
+
     const updated = await this.productModel
-      .findOneAndUpdate({ id }, { $set: updatePayload }, { new: true, runValidators: true })
+      .findOneAndUpdate(
+        { id },
+        { $set: updatePayload },
+        { new: true, runValidators: true },
+      )
       .lean();
 
     if (!updated) {

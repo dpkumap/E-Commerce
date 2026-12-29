@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
+import { SemanticSearchDto } from './dto/semantic-search.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
 
@@ -38,7 +39,10 @@ export class ProductsController {
     return this.productsService.findPopularInMen();
   }
 
-  // Milestone 2 placeholder: @Get('semantic-search') goes here above `:id`.
+  @Get('semantic-search')
+  semanticSearch(@Query() query: SemanticSearchDto) {
+    return this.productsService.semanticSearch(query);
+  }
 
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {

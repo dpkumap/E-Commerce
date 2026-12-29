@@ -26,7 +26,14 @@ export const envValidationSchema = Joi.object({
   CLOUDINARY_API_KEY: Joi.string().required(),
   CLOUDINARY_SECRET_KEY: Joi.string().required(),
 
-  // Reserved for Milestones 2 & 3 (optional in Milestone 1)
+  // Milestone 2 & 3 AI / Search configuration (optional so boot never fails without a key)
   GEMINI_API_KEY: Joi.string().allow('').optional(),
+  GEMINI_EMBEDDING_MODEL: Joi.string().default('gemini-embedding-001'),
+  GEMINI_EMBEDDING_DIMENSIONS: Joi.number()
+    .integer()
+    .valid(768, 1536, 3072)
+    .default(768),
+  GEMINI_TEXT_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
+  ATLAS_VECTOR_INDEX_NAME: Joi.string().default('product_vector_index'),
   REDIS_URL: Joi.string().allow('').optional(),
 });
