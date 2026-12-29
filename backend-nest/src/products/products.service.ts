@@ -14,6 +14,7 @@ import {
   buildProductEmbeddingText,
   ProductEmbeddingInput,
 } from '../embeddings/product-embedding-text';
+import { RedisService } from '../redis/redis.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { SemanticSearchDto } from './dto/semantic-search.dto';
@@ -42,6 +43,7 @@ export class ProductsService implements OnModuleInit {
     private readonly counterModel: Model<CounterDocument>,
     private readonly embeddingsService: EmbeddingsService,
     private readonly configService: ConfigService,
+    private readonly redisService: RedisService,
   ) {
     this.vectorIndexName = this.configService.get<string>(
       'ATLAS_VECTOR_INDEX_NAME',
@@ -144,6 +146,9 @@ export class ProductsService implements OnModuleInit {
     const queryVector = await this.embeddingsService.embedText(dto.q, 'query');
 
     const vectorFilter: Record<string, unknown> = { available: true };
+    if (dto.inStockOnly === true) {
+      vectorFilter.stock = { $gt: 0 };
+    }
     if (dto.category) {
       vectorFilter.category = dto.category;
     }
@@ -218,7 +223,7 @@ export class ProductsService implements OnModuleInit {
         lowerMsg.includes('atlas')
       ) {
         throw new ServiceUnavailableException(
-          `Vector search index "${this.vectorIndexName}" is unavailable or misconfigured. Ensure it exists on collection "products", is Active, and matches numDimensions=${this.embeddingsService.getDimensions()}.`,
+          `Vector search index "${this.vectorIndexName}" is unavailable or misconfigured. Ensure it exists on collection "products", is Active, matches numDimensions=${this.embeddingsService.getDimensions()}, and includes filter mappings for "available", "category", "new_price", and "stock".`,
         );
       }
 
@@ -269,6 +274,7 @@ export class ProductsService implements OnModuleInit {
 
     const obj = product.toObject();
     delete obj.embedding;
+    await this.redisService.bumpCatalogVersion();
     return obj;
   }
 
@@ -333,6 +339,7 @@ export class ProductsService implements OnModuleInit {
       throw new NotFoundException(`Product with id ${id} not found`);
     }
 
+    await this.redisService.bumpCatalogVersion();
     return updated;
   }
 
@@ -341,6 +348,7 @@ export class ProductsService implements OnModuleInit {
     if (!deleted) {
       throw new NotFoundException(`Product with id ${id} not found`);
     }
+    await this.redisService.bumpCatalogVersion();
     return {
       success: true,
       id: deleted.id,

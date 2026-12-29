@@ -4,10 +4,12 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { envValidationSchema } from './config/env.validation';
 import { HealthModule } from './health/health.module';
 import { EmbeddingsModule } from './embeddings/embeddings.module';
+import { RedisModule } from './redis/redis.module';
 import { AuthModule } from './auth/auth.module';
 import { ProductsModule } from './products/products.module';
 import { CartModule } from './cart/cart.module';
 import { UploadModule } from './upload/upload.module';
+import { ChatModule } from './chat/chat.module';
 
 @Module({
   imports: [
@@ -27,10 +29,12 @@ import { UploadModule } from './upload/upload.module';
     }),
     HealthModule,
     EmbeddingsModule,
+    RedisModule,
     AuthModule,
     ProductsModule,
     CartModule,
     UploadModule,
+    ChatModule,
   ],
 })
 export class AppModule {}

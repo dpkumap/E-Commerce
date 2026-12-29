@@ -35,5 +35,16 @@ export const envValidationSchema = Joi.object({
     .default(768),
   GEMINI_TEXT_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
   ATLAS_VECTOR_INDEX_NAME: Joi.string().default('product_vector_index'),
-  REDIS_URL: Joi.string().allow('').optional(),
+
+  // Milestone 3 Redis, Cache & Rate Limiting (REDIS_URL optional for graceful fallback)
+  REDIS_URL: Joi.alternatives()
+    .try(
+      Joi.string().valid(''),
+      Joi.string().uri({ scheme: ['redis', 'rediss'] }),
+    )
+    .optional(),
+  CHAT_RATE_LIMIT_MAX: Joi.number().integer().min(1).default(15),
+  CHAT_RATE_LIMIT_WINDOW_SEC: Joi.number().integer().min(1).default(60),
+  CHAT_CACHE_TTL_SEC: Joi.number().integer().min(1).default(900),
+  CHAT_TOP_K: Joi.number().integer().min(1).max(10).default(5),
 });
