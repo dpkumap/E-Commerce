@@ -47,4 +47,11 @@ export const envValidationSchema = Joi.object({
   CHAT_RATE_LIMIT_WINDOW_SEC: Joi.number().integer().min(1).default(60),
   CHAT_CACHE_TTL_SEC: Joi.number().integer().min(1).default(900),
   CHAT_TOP_K: Joi.number().integer().min(1).max(10).default(5),
+
+  // Milestone 4 Payments & Orders (Razorpay keys optional at boot; endpoints return 503 if unset)
+  PAYMENT_PROVIDER: Joi.string().valid('razorpay').default('razorpay'),
+  RAZORPAY_KEY_ID: Joi.string().allow('').optional(),
+  RAZORPAY_KEY_SECRET: Joi.string().allow('').optional(),
+  RAZORPAY_WEBHOOK_SECRET: Joi.string().allow('').optional(),
+  ORDER_RESERVATION_TTL_MIN: Joi.number().integer().min(1).max(1440).default(15),
 });
