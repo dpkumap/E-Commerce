@@ -1,33 +1,44 @@
-import React from 'react'
-import './Sidebar.css'
-import {Link} from 'react-router-dom'
-import add_product_icon from '../../assets/Product_Cart.svg'
-import list_product_icon from '../../assets/Product_list_icon.svg'
+import { NavLink } from 'react-router-dom';
+import addProductIcon from '../../assets/Product_Cart.svg';
+import listProductIcon from '../../assets/Product_list_icon.svg';
+import './Sidebar.css';
 
+const Sidebar = () => {
+  return (
+    <aside className="sidebar">
+      <NavLink
+        to="/addproduct"
+        className={({ isActive }) =>
+          `sidebar-item${isActive ? ' active' : ''}`
+        }
+      >
+        <img src={addProductIcon} alt="" />
+        <span>Add Product</span>
+      </NavLink>
 
+      <NavLink
+        to="/listproduct"
+        className={({ isActive }) =>
+          `sidebar-item${isActive ? ' active' : ''}`
+        }
+      >
+        <img src={listProductIcon} alt="" />
+        <span>Product List</span>
+      </NavLink>
 
-const Sidebar=()=>{
+      <NavLink
+        to="/orders"
+        className={({ isActive }) =>
+          `sidebar-item${isActive ? ' active' : ''}`
+        }
+      >
+        <span className="sidebar-order-icon" aria-hidden="true">
+          #
+        </span>
+        <span>Orders</span>
+      </NavLink>
+    </aside>
+  );
+};
 
-
-    return (
-
-        <div className="sidebar">
-            <Link to={'/addproduct'} style={{textDecoration:"none"}} >
-                <div className="sidebar-item">
-                    <img src={add_product_icon} alt="addproducticon" />
-                    <p>Add Product</p>
-                </div>
-                </Link>
-
-                <Link to={'/listproduct'} style={{textDecoration:"none"}} >
-                <div className="sidebar-item">
-                    <img src={list_product_icon} alt="listproducticon" />
-                    <p>Product List</p>
-                </div>
-
-            </Link>
-        </div>
-    )
-}
-
-export default Sidebar
+export default Sidebar;
