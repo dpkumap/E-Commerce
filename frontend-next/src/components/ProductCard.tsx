@@ -7,6 +7,7 @@ import {
 } from '@/lib/format';
 import type { Product } from '@/lib/types';
 import { StockBadge } from './StockBadge';
+import { WishlistHeartButton } from './WishlistHeartButton';
 
 export function ProductCard({
   product,
@@ -30,13 +31,14 @@ export function ProductCard({
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           className="object-cover object-top transition-transform duration-300 ease-out group-hover:scale-[1.03]"
         />
+        <WishlistHeartButton productId={product.id} variant="card" />
         {discount > 0 && (
           <span className="absolute left-3 top-3 inline-flex items-center rounded-sm border border-[#E6E3DC] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-[#1E1E1E] tabular-nums dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF]">
             {discount}% OFF
           </span>
         )}
         {showScore && typeof product.score === 'number' && (
-          <span className="absolute right-3 top-3 rounded-sm border border-[#E6E3DC] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E1E1E] tabular-nums dark:border-[#383838] dark:bg-[#222222]/95 dark:text-[#D4B13E]">
+          <span className="absolute bottom-3 left-3 rounded-sm border border-[#E6E3DC] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E1E1E] tabular-nums dark:border-[#383838] dark:bg-[#222222]/95 dark:text-[#D4B13E]">
             {Math.round(product.score * 100)}% Match
           </span>
         )}

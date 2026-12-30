@@ -98,6 +98,7 @@ export class AuthService {
       authProvider: user.authProvider ?? 'local',
       createdAt: (user.createdAt ?? user.date)?.toISOString?.() ?? undefined,
       addresses: this.serializeAddresses(user.addresses),
+      wishlistCount: Array.isArray(user.wishlist) ? user.wishlist.length : 0,
     };
   }
 

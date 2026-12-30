@@ -3,6 +3,10 @@
 import Link from 'next/link';
 import { Package } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import {
+  BuyAgainButton,
+  type BuyAgainResult,
+} from '@/components/BuyAgainButton';
 import { OrderStatusBadge } from '@/components/OrderStatusBadge';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, fetchMyOrders } from '@/lib/api';
@@ -14,6 +18,9 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [buyAgainResult, setBuyAgainResult] = useState<BuyAgainResult | null>(
+    null,
+  );
 
   useEffect(() => {
     if (authLoading) return;
@@ -99,6 +106,28 @@ export default function OrdersPage() {
         </div>
       )}
 
+      {buyAgainResult && (
+        <div
+          className={`mt-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-5 py-3.5 text-sm font-medium ${
+            buyAgainResult.tone === 'success'
+              ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F] dark:border-[#6EE7B7]/35 dark:bg-[#6EE7B7]/10 dark:text-[#6EE7B7]'
+              : buyAgainResult.tone === 'warning'
+                ? 'border-[#9A6700]/30 bg-[#9A6700]/10 text-[#9A6700] dark:border-[#FBBF24]/35 dark:bg-[#FBBF24]/10 dark:text-[#FCD34D]'
+                : 'border-[#B42318]/30 bg-[#B42318]/5 text-[#B42318] dark:border-[#F87171]/35 dark:bg-[#F87171]/10 dark:text-[#FCA5A5]'
+          }`}
+        >
+          <span>{buyAgainResult.message}</span>
+          {buyAgainResult.addedCount > 0 && (
+            <Link
+              href="/cart"
+              className="font-semibold underline underline-offset-4"
+            >
+              View Cart
+            </Link>
+          )}
+        </div>
+      )}
+
       {orders.length === 0 ? (
         <div className="mt-8 rounded-xl border border-[#E6E3DC] bg-white px-6 py-16 text-center dark:border-[#383838] dark:bg-[#222222]">
           <Package className="mx-auto h-10 w-10 text-[#74706A] dark:text-[#AAA69E]" />
@@ -118,14 +147,13 @@ export default function OrdersPage() {
       ) : (
         <div className="mt-8 space-y-4">
           {orders.map((order) => (
-            <Link
+            <div
               key={order._id}
-              href={`/orders/${order._id}`}
-              className="group flex flex-col gap-3 rounded-xl border border-[#E6E3DC] bg-white p-5 transition-colors hover:border-[#C9A227] sm:flex-row sm:items-center sm:justify-between sm:p-6 dark:border-[#383838] dark:bg-[#222222] dark:hover:border-[#D4B13E]"
+              className="flex flex-col gap-3 rounded-xl border border-[#E6E3DC] bg-white p-5 transition-colors hover:border-[#C9A227] sm:flex-row sm:items-center sm:justify-between sm:p-6 dark:border-[#383838] dark:bg-[#222222] dark:hover:border-[#D4B13E]"
             >
-              <div>
+              <Link href={`/orders/${order._id}`} className="group min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-mono text-sm font-semibold tracking-wide text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
+                  <span className="font-mono text-sm font-semibold tracking-wide text-[#1E1E1E] tabular-nums group-hover:text-[#C9A227] dark:text-[#F5F3EF] dark:group-hover:text-[#D4B13E]">
                     #{order.orderNumber}
                   </span>
                   <OrderStatusBadge status={order.status} />
@@ -135,16 +163,26 @@ export default function OrdersPage() {
                   {order.items.length}{' '}
                   {order.items.length === 1 ? 'item' : 'items'}
                 </p>
-              </div>
-              <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end sm:gap-1">
+              </Link>
+              <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-2">
                 <span className="font-display text-xl font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
                   {formatINR(order.totalAmount)}
                 </span>
-                <span className="text-xs font-semibold tracking-wide text-[#1E1E1E] transition-colors group-hover:text-[#C9A227] dark:text-[#F5F3EF] dark:group-hover:text-[#D4B13E]">
-                  View Details &rarr;
-                </span>
+                <div className="flex items-center gap-3">
+                  <BuyAgainButton
+                    orderId={order._id}
+                    items={order.items}
+                    onResult={setBuyAgainResult}
+                  />
+                  <Link
+                    href={`/orders/${order._id}`}
+                    className="text-xs font-semibold tracking-wide text-[#1E1E1E] transition-colors hover:text-[#C9A227] dark:text-[#F5F3EF] dark:hover:text-[#D4B13E]"
+                  >
+                    View Details &rarr;
+                  </Link>
+                </div>
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       )}

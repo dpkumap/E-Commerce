@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   ChevronDown,
+  Heart,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -19,6 +20,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { openAiStylistDrawer } from './AiStylistTrigger';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -33,6 +35,8 @@ export function Navbar() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const { totalItems, syncNotice, dismissSyncNotice } = useCart();
+  const { count: wishlistCount, error: wishlistError, dismissError: dismissWishlistError } =
+    useWishlist();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -78,7 +82,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E6E3DC] bg-[#F8F7F4] transition-colors duration-150 dark:border-[#383838] dark:bg-[#171717]">
+    <header className="sticky top-0 z-40 border-b border-[#E6E3DC] bg-[#F8F7F4] transition-colors duration-150 print:hidden dark:border-[#383838] dark:bg-[#171717]">
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:h-20 sm:px-6 lg:px-12">
         {/* Left: Mobile Menu + Brand + Primary Category Links */}
         <div className="flex items-center gap-3 sm:gap-8 lg:gap-10">
@@ -261,6 +265,22 @@ export function Navbar() {
                     </Link>
                     <Link
                       role="menuitem"
+                      href="/account?tab=wishlist"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center justify-between gap-2.5 px-4 py-2 text-xs font-semibold text-[#1E1E1E] transition-colors hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <Heart className="h-3.5 w-3.5 text-[#74706A] dark:text-[#AAA69E]" />
+                        Wishlist
+                      </span>
+                      {wishlistCount > 0 && (
+                        <span className="rounded-sm bg-[#EFECE6] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#1E1E1E] tabular-nums dark:bg-[#2A2A2A] dark:text-[#D4B13E]">
+                          {wishlistCount}
+                        </span>
+                      )}
+                    </Link>
+                    <Link
+                      role="menuitem"
                       href="/account?tab=addresses"
                       onClick={() => setAccountOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#1E1E1E] transition-colors hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
@@ -378,6 +398,18 @@ export function Navbar() {
                   My Orders
                 </Link>
                 <Link
+                  href="/account?tab=wishlist"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                >
+                  <span>Wishlist</span>
+                  {wishlistCount > 0 && (
+                    <span className="rounded-sm bg-[#EFECE6] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums dark:bg-[#2A2A2A] dark:text-[#D4B13E]">
+                      {wishlistCount}
+                    </span>
+                  )}
+                </Link>
+                <Link
                   href="/account?tab=addresses"
                   onClick={() => setMobileOpen(false)}
                   className="rounded-lg px-3 py-2.5 text-sm font-medium text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
@@ -424,6 +456,22 @@ export function Navbar() {
               type="button"
               onClick={dismissSyncNotice}
               className="font-semibold underline hover:text-[#C9A227]"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle Wishlist error / sync notice */}
+      {wishlistError && (
+        <div className="border-t border-[#B42318]/25 bg-[#EFECE6] px-4 py-2 text-xs text-[#B42318] dark:bg-[#2A2A2A] dark:text-[#FCA5A5]">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 lg:px-8">
+            <span>{wishlistError}</span>
+            <button
+              type="button"
+              onClick={dismissWishlistError}
+              className="font-semibold underline hover:opacity-80"
             >
               Dismiss
             </button>

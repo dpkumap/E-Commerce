@@ -13,6 +13,9 @@ import type {
   SemanticSearchResponse,
   ShippingAddress,
   VerifyPaymentResponse,
+  WishlistMutationResponse,
+  WishlistResponse,
+  WishlistSyncResponse,
 } from './types';
 
 export function getApiBaseUrl(): string {
@@ -330,5 +333,29 @@ export const fetchOrderById = (token: string, orderId: string) =>
 export const cancelOrderById = (token: string, orderId: string) =>
   apiFetch<{ success: boolean; order: Order }>(`/api/orders/${orderId}/cancel`, {
     method: 'POST',
+    token,
+  });
+
+// --- Wishlist ---
+export const getWishlist = (token: string) =>
+  apiFetch<WishlistResponse>('/api/wishlist', { token });
+
+export const addToWishlist = (token: string, productId: number) =>
+  apiFetch<WishlistMutationResponse>('/api/wishlist/items', {
+    method: 'POST',
+    body: { productId },
+    token,
+  });
+
+export const removeFromWishlist = (token: string, productId: number) =>
+  apiFetch<WishlistMutationResponse>(`/api/wishlist/items/${productId}`, {
+    method: 'DELETE',
+    token,
+  });
+
+export const syncWishlist = (token: string, productIds: number[]) =>
+  apiFetch<WishlistSyncResponse>('/api/wishlist/sync', {
+    method: 'POST',
+    body: { productIds },
     token,
   });

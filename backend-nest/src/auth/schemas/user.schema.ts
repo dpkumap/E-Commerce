@@ -76,6 +76,9 @@ export class User {
   @Prop({ type: [SavedAddressSchema], default: [] })
   addresses: SavedAddress[];
 
+  @Prop({ type: [Number], default: [] })
+  wishlist: number[];
+
   @Prop({ type: Map, of: Number, default: () => new Map<string, number>() })
   cartItems: Map<string, number>;
 

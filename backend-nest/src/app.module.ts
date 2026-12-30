@@ -8,6 +8,7 @@ import { RedisModule } from './redis/redis.module';
 import { AuthModule } from './auth/auth.module';
 import { ProductsModule } from './products/products.module';
 import { CartModule } from './cart/cart.module';
+import { WishlistModule } from './wishlist/wishlist.module';
 import { UploadModule } from './upload/upload.module';
 import { ChatModule } from './chat/chat.module';
 import { OrdersModule } from './orders/orders.module';
@@ -34,6 +35,7 @@ import { OrdersModule } from './orders/orders.module';
     AuthModule,
     ProductsModule,
     CartModule,
+    WishlistModule,
     UploadModule,
     ChatModule,
     OrdersModule,

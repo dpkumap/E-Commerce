@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 export function Footer() {
   return (
-    <footer className="mt-16 border-t border-[#E6E3DC] bg-[#F8F7F4] pt-14 pb-8 text-[#1E1E1E] transition-colors duration-150 dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF]">
+    <footer className="mt-16 border-t border-[#E6E3DC] bg-[#F8F7F4] pt-14 pb-8 text-[#1E1E1E] transition-colors duration-150 print:hidden dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF]">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-12">
         <div className="grid gap-10 border-b border-[#E6E3DC] pb-12 sm:grid-cols-2 lg:grid-cols-12 dark:border-[#383838]">
           {/* Brand Column */}
