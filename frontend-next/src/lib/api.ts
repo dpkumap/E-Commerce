@@ -1,6 +1,9 @@
 import type {
+  AddressLabel,
+  AddressesResponse,
   AuthResponse,
   CartResponse,
+  ChangePasswordResponse,
   CheckoutResponse,
   Order,
   OrdersListResponse,
@@ -189,6 +192,71 @@ export const loginWithGoogleRequest = (credential: string) =>
 
 export const fetchMe = (token: string) =>
   apiFetch<ProfileResponse>('/api/auth/me', { token });
+
+export const updateProfile = (
+  token: string,
+  payload: { name?: string; phone?: string },
+) =>
+  apiFetch<ProfileResponse>('/api/auth/me', {
+    method: 'PATCH',
+    body: payload,
+    token,
+  });
+
+export const changePassword = (
+  token: string,
+  payload: { currentPassword: string; newPassword: string },
+) =>
+  apiFetch<ChangePasswordResponse>('/api/auth/password', {
+    method: 'PATCH',
+    body: payload,
+    token,
+  });
+
+export const logoutAllDevices = (token: string) =>
+  apiFetch<{ success: boolean }>('/api/auth/logout-all', {
+    method: 'POST',
+    token,
+  });
+
+export interface AddressInput {
+  label?: AddressLabel;
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  isDefault?: boolean;
+}
+
+export const getAddresses = (token: string) =>
+  apiFetch<AddressesResponse>('/api/auth/me/addresses', { token });
+
+export const createAddress = (token: string, payload: AddressInput) =>
+  apiFetch<AddressesResponse>('/api/auth/me/addresses', {
+    method: 'POST',
+    body: payload,
+    token,
+  });
+
+export const updateAddress = (
+  token: string,
+  addressId: string,
+  payload: Partial<AddressInput>,
+) =>
+  apiFetch<AddressesResponse>(`/api/auth/me/addresses/${addressId}`, {
+    method: 'PATCH',
+    body: payload,
+    token,
+  });
+
+export const deleteAddress = (token: string, addressId: string) =>
+  apiFetch<AddressesResponse>(`/api/auth/me/addresses/${addressId}`, {
+    method: 'DELETE',
+    token,
+  });
 
 // --- Cart ---
 export const fetchCart = (token: string) =>

@@ -35,6 +35,8 @@ interface AuthContextValue {
     password: string,
   ) => Promise<{ user: AuthUser; token: string }>;
   logout: () => void;
+  refreshUser: () => Promise<AuthUser | null>;
+  updateToken: (newToken: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -116,9 +118,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const activeToken =
+      token ??
+      (typeof window !== 'undefined'
+        ? window.localStorage.getItem(TOKEN_STORAGE_KEY)
+        : null);
+    if (!activeToken) return null;
+
+    const res = await fetchMe(activeToken);
+    setUser(res.user);
+    return res.user;
+  }, [token]);
+
+  const updateToken = useCallback((newToken: string) => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
+    }
+    setToken(newToken);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, loading, login, loginWithGoogle, signup, logout }),
-    [user, token, loading, login, loginWithGoogle, signup, logout],
+    () => ({
+      user,
+      token,
+      loading,
+      login,
+      loginWithGoogle,
+      signup,
+      logout,
+      refreshUser,
+      updateToken,
+    }),
+    [
+      user,
+      token,
+      loading,
+      login,
+      loginWithGoogle,
+      signup,
+      logout,
+      refreshUser,
+      updateToken,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

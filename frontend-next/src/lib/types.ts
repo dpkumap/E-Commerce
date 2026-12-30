@@ -31,11 +31,33 @@ export interface SemanticSearchResponse {
 
 export type UserRole = 'user' | 'admin';
 
+export type AuthProvider = 'local' | 'google' | 'both';
+
+export type AddressLabel = 'Home' | 'Work' | 'Other';
+
+export interface SavedAddress {
+  id: string;
+  label: AddressLabel;
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  isDefault: boolean;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  phone?: string;
+  avatar?: string;
+  authProvider?: AuthProvider;
+  createdAt?: string;
+  addresses?: SavedAddress[];
 }
 
 export interface AuthResponse {
@@ -47,6 +69,17 @@ export interface AuthResponse {
 export interface ProfileResponse {
   success: boolean;
   user: AuthUser;
+}
+
+export interface ChangePasswordResponse {
+  success: boolean;
+  token: string;
+  message: string;
+}
+
+export interface AddressesResponse {
+  success: boolean;
+  addresses: SavedAddress[];
 }
 
 export interface CartResponse {

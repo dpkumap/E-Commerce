@@ -22,7 +22,7 @@ import {
 } from '@/lib/api';
 import { formatINR } from '@/lib/format';
 import { loadRazorpayScript } from '@/lib/razorpay';
-import type { Product, ShippingAddress } from '@/lib/types';
+import type { Product, SavedAddress, ShippingAddress } from '@/lib/types';
 
 function makeUuid(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -49,16 +49,52 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
+    null,
+  );
 
   // Persist Idempotency-Key per checkout attempt so double-clicks reuse the exact same key.
   const idempotencyKeyRef = useRef<string>(makeUuid());
   const attemptSignatureRef = useRef<string>('');
+  const userEditedAddressRef = useRef<boolean>(false);
+  const autoFilledRef = useRef<boolean>(false);
+
+  const savedAddresses = useMemo(
+    () => user?.addresses ?? [],
+    [user?.addresses],
+  );
+
+  const applySavedAddress = useCallback((saved: SavedAddress) => {
+    setSelectedAddressId(saved.id);
+    setAddress({
+      fullName: saved.fullName,
+      phone: saved.phone,
+      line1: saved.line1,
+      line2: saved.line2 ?? '',
+      city: saved.city,
+      state: saved.state,
+      postalCode: saved.postalCode,
+      country: 'India',
+    });
+  }, []);
 
   useEffect(() => {
-    if (user && !address.fullName) {
-      setAddress((prev) => ({ ...prev, fullName: user.name }));
+    if (!user || autoFilledRef.current || userEditedAddressRef.current) return;
+
+    const preferred =
+      savedAddresses.find((a) => a.isDefault) ?? savedAddresses[0];
+    if (preferred) {
+      applySavedAddress(preferred);
+      autoFilledRef.current = true;
+    } else if (!address.fullName) {
+      setAddress((prev) => ({
+        ...prev,
+        fullName: user.name,
+        ...(user.phone && !prev.phone ? { phone: user.phone } : {}),
+      }));
+      autoFilledRef.current = true;
     }
-  }, [user, address.fullName]);
+  }, [user, savedAddresses, applySavedAddress, address.fullName]);
 
   useEffect(() => {
     let active = true;
@@ -347,10 +383,44 @@ export default function CheckoutPage() {
             <h2 className="font-display text-xl font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
               Delivery Address (India)
             </h2>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#74706A] dark:text-[#AAA69E]">
-              Express Courier
-            </span>
+            <Link
+              href="/account?tab=addresses"
+              className="text-xs font-semibold text-[#74706A] underline underline-offset-4 transition-colors hover:text-[#C9A227] dark:text-[#AAA69E] dark:hover:text-[#D4B13E]"
+            >
+              Manage addresses
+            </Link>
           </div>
+
+          {savedAddresses.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#74706A] dark:text-[#AAA69E]">
+                Saved Addresses
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {savedAddresses.map((saved) => {
+                  const active = selectedAddressId === saved.id;
+                  return (
+                    <button
+                      key={saved.id}
+                      type="button"
+                      onClick={() => {
+                        userEditedAddressRef.current = true;
+                        applySavedAddress(saved);
+                      }}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-[#C9A227] bg-[#171717] text-[#F5F3EF] dark:bg-[#C9A227] dark:text-[#1E1E1E]'
+                          : 'border-[#E6E3DC] bg-[#F8F7F4] text-[#1E1E1E] hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]'
+                      }`}
+                    >
+                      {saved.label} &bull; {saved.city}, {saved.postalCode}
+                      {saved.isDefault ? ' (Default)' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -363,9 +433,11 @@ export default function CheckoutPage() {
                 required
                 maxLength={100}
                 value={address.fullName}
-                onChange={(e) =>
-                  setAddress({ ...address, fullName: e.target.value })
-                }
+                onChange={(e) => {
+                  userEditedAddressRef.current = true;
+                  setSelectedAddressId(null);
+                  setAddress({ ...address, fullName: e.target.value });
+                }}
                 className={fieldClasses}
               />
             </div>
@@ -380,9 +452,11 @@ export default function CheckoutPage() {
                 placeholder="+919876543210"
                 pattern="[+]?[0-9][0-9\s-]{7,14}"
                 value={address.phone}
-                onChange={(e) =>
-                  setAddress({ ...address, phone: e.target.value })
-                }
+                onChange={(e) => {
+                  userEditedAddressRef.current = true;
+                  setSelectedAddressId(null);
+                  setAddress({ ...address, phone: e.target.value });
+                }}
                 className={`${fieldClasses} tabular-nums`}
               />
             </div>
@@ -398,9 +472,11 @@ export default function CheckoutPage() {
               required
               maxLength={200}
               value={address.line1}
-              onChange={(e) =>
-                setAddress({ ...address, line1: e.target.value })
-              }
+              onChange={(e) => {
+                userEditedAddressRef.current = true;
+                setSelectedAddressId(null);
+                setAddress({ ...address, line1: e.target.value });
+              }}
               className={fieldClasses}
             />
           </div>
@@ -414,9 +490,11 @@ export default function CheckoutPage() {
               type="text"
               maxLength={200}
               value={address.line2 ?? ''}
-              onChange={(e) =>
-                setAddress({ ...address, line2: e.target.value })
-              }
+              onChange={(e) => {
+                userEditedAddressRef.current = true;
+                setSelectedAddressId(null);
+                setAddress({ ...address, line2: e.target.value });
+              }}
               className={fieldClasses}
             />
           </div>
@@ -432,9 +510,11 @@ export default function CheckoutPage() {
                 required
                 maxLength={80}
                 value={address.city}
-                onChange={(e) =>
-                  setAddress({ ...address, city: e.target.value })
-                }
+                onChange={(e) => {
+                  userEditedAddressRef.current = true;
+                  setSelectedAddressId(null);
+                  setAddress({ ...address, city: e.target.value });
+                }}
                 className={fieldClasses}
               />
             </div>
@@ -448,9 +528,11 @@ export default function CheckoutPage() {
                 required
                 maxLength={80}
                 value={address.state}
-                onChange={(e) =>
-                  setAddress({ ...address, state: e.target.value })
-                }
+                onChange={(e) => {
+                  userEditedAddressRef.current = true;
+                  setSelectedAddressId(null);
+                  setAddress({ ...address, state: e.target.value });
+                }}
                 className={fieldClasses}
               />
             </div>
@@ -466,9 +548,11 @@ export default function CheckoutPage() {
                 maxLength={6}
                 placeholder="411001"
                 value={address.postalCode}
-                onChange={(e) =>
-                  setAddress({ ...address, postalCode: e.target.value })
-                }
+                onChange={(e) => {
+                  userEditedAddressRef.current = true;
+                  setSelectedAddressId(null);
+                  setAddress({ ...address, postalCode: e.target.value });
+                }}
                 className={`${fieldClasses} tabular-nums`}
               />
             </div>

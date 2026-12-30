@@ -26,11 +26,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
     const user = await this.userModel
       .findById(payload.sub)
-      .select('email name role')
+      .select('email name role +tokenVersion')
       .lean();
 
     if (!user) {
       throw new UnauthorizedException('User account no longer exists');
+    }
+
+    // Backward-compatible: treat missing tv claim or stored tokenVersion as 0.
+    const tokenTv = payload.tv ?? 0;
+    const storedTv = user.tokenVersion ?? 0;
+    if (tokenTv !== storedTv) {
+      throw new UnauthorizedException(
+        'Session has been revoked. Please sign in again.',
+      );
     }
 
     return {
