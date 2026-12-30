@@ -12,6 +12,7 @@ import {
 } from '@/lib/format';
 import type { Product } from '@/lib/types';
 import { StockBadge } from './StockBadge';
+import { WishlistHeartButton } from './WishlistHeartButton';
 
 export function ProductDetailClient({ product }: { product: Product }) {
   const { addToCart } = useCart();
@@ -223,6 +224,8 @@ export function ProductDetailClient({ product }: { product: Product }) {
                   </>
                 )}
               </button>
+
+              <WishlistHeartButton productId={product.id} variant="detail" />
 
               <Link
                 href="/cart"

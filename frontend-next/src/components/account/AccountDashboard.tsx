@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
+  Heart,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -11,8 +12,13 @@ import {
   Shield,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import {
+  BuyAgainButton,
+  type BuyAgainResult,
+} from '@/components/BuyAgainButton';
 import { OrderStatusBadge } from '@/components/OrderStatusBadge';
 import { useAuth } from '@/context/AuthContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { ApiError, fetchMyOrders } from '@/lib/api';
 import { formatDateTime, formatINR } from '@/lib/format';
 import type { Order } from '@/lib/types';
@@ -20,10 +26,17 @@ import { AccountAvatar } from './AccountAvatar';
 import { AddressesSection } from './AddressesSection';
 import { ProfileSection } from './ProfileSection';
 import { SecuritySection } from './SecuritySection';
+import { WishlistSection } from './WishlistSection';
 
-type AccountTab = 'overview' | 'orders' | 'addresses' | 'security';
+type AccountTab = 'overview' | 'orders' | 'wishlist' | 'addresses' | 'security';
 
-const VALID_TABS: AccountTab[] = ['overview', 'orders', 'addresses', 'security'];
+const VALID_TABS: AccountTab[] = [
+  'overview',
+  'orders',
+  'wishlist',
+  'addresses',
+  'security',
+];
 
 const TAB_ITEMS: Array<{
   id: AccountTab;
@@ -32,6 +45,7 @@ const TAB_ITEMS: Array<{
 }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'orders', label: 'Orders', icon: Package },
+  { id: 'wishlist', label: 'Wishlist', icon: Heart },
   { id: 'addresses', label: 'Addresses', icon: MapPin },
   { id: 'security', label: 'Security', icon: Shield },
 ];
@@ -67,6 +81,10 @@ export function AccountDashboard() {
   const [totalOrders, setTotalOrders] = useState<number>(0);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [buyAgainResult, setBuyAgainResult] = useState<BuyAgainResult | null>(
+    null,
+  );
+  const { count: wishlistCount } = useWishlist();
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -233,7 +251,7 @@ export function AccountDashboard() {
           {activeTab === 'overview' && (
             <>
               {/* Summary Cards */}
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 dark:border-[#383838] dark:bg-[#222222]">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
                     Total Orders
@@ -251,6 +269,19 @@ export function AccountDashboard() {
                     {loadingOrders ? '—' : pendingOrdersCount}
                   </p>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('wishlist')}
+                  className="rounded-xl border border-[#E6E3DC] bg-white p-5 text-left transition-colors hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:hover:border-[#D4B13E]"
+                >
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
+                    Wishlist
+                  </p>
+                  <p className="mt-2 font-display text-3xl font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
+                    {wishlistCount}
+                  </p>
+                </button>
 
                 <div className="rounded-xl border border-[#E6E3DC] bg-white p-5 dark:border-[#383838] dark:bg-[#222222]">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
@@ -295,6 +326,28 @@ export function AccountDashboard() {
                   </button>
                 </div>
 
+                {buyAgainResult && (
+                  <div
+                    className={`mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-xs font-medium ${
+                      buyAgainResult.tone === 'success'
+                        ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F] dark:border-[#6EE7B7]/35 dark:bg-[#6EE7B7]/10 dark:text-[#6EE7B7]'
+                        : buyAgainResult.tone === 'warning'
+                          ? 'border-[#9A6700]/30 bg-[#9A6700]/10 text-[#9A6700] dark:border-[#FBBF24]/35 dark:bg-[#FBBF24]/10 dark:text-[#FCD34D]'
+                          : 'border-[#B42318]/30 bg-[#B42318]/5 text-[#B42318] dark:border-[#F87171]/35 dark:bg-[#F87171]/10 dark:text-[#FCA5A5]'
+                    }`}
+                  >
+                    <span>{buyAgainResult.message}</span>
+                    {buyAgainResult.addedCount > 0 && (
+                      <Link
+                        href="/cart"
+                        className="font-semibold underline underline-offset-4"
+                      >
+                        View Cart
+                      </Link>
+                    )}
+                  </div>
+                )}
+
                 {loadingOrders ? (
                   <div className="mt-4 h-24 animate-pulse rounded-lg bg-[#EFECE6] dark:bg-[#2A2A2A]" />
                 ) : ordersError ? (
@@ -309,14 +362,16 @@ export function AccountDashboard() {
                 ) : (
                   <div className="mt-4 divide-y divide-[#E6E3DC] dark:divide-[#383838]">
                     {recentOrders.map((order) => (
-                      <Link
+                      <div
                         key={order._id}
-                        href={`/orders/${order._id}`}
-                        className="group flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="min-w-0">
+                        <Link
+                          href={`/orders/${order._id}`}
+                          className="group min-w-0 flex-1"
+                        >
                           <div className="flex flex-wrap items-center gap-2.5">
-                            <span className="font-mono text-xs font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
+                            <span className="font-mono text-xs font-semibold text-[#1E1E1E] tabular-nums group-hover:text-[#C9A227] dark:text-[#F5F3EF] dark:group-hover:text-[#D4B13E]">
                               #{order.orderNumber}
                             </span>
                             <OrderStatusBadge status={order.status} />
@@ -326,16 +381,18 @@ export function AccountDashboard() {
                             {order.items.length}{' '}
                             {order.items.length === 1 ? 'item' : 'items'}
                           </p>
-                        </div>
-                        <div className="flex items-center gap-3">
+                        </Link>
+                        <div className="flex flex-wrap items-center gap-3">
                           <span className="font-display text-lg font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
                             {formatINR(order.totalAmount)}
                           </span>
-                          <span className="text-xs font-semibold text-[#74706A] transition-colors group-hover:text-[#C9A227] dark:text-[#AAA69E] dark:group-hover:text-[#D4B13E]">
-                            &rarr;
-                          </span>
+                          <BuyAgainButton
+                            orderId={order._id}
+                            items={order.items}
+                            onResult={setBuyAgainResult}
+                          />
                         </div>
-                      </Link>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -369,6 +426,28 @@ export function AccountDashboard() {
                 </Link>
               </div>
 
+              {buyAgainResult && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-xs font-medium ${
+                    buyAgainResult.tone === 'success'
+                      ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/10 text-[#2D6A4F] dark:border-[#6EE7B7]/35 dark:bg-[#6EE7B7]/10 dark:text-[#6EE7B7]'
+                      : buyAgainResult.tone === 'warning'
+                        ? 'border-[#9A6700]/30 bg-[#9A6700]/10 text-[#9A6700] dark:border-[#FBBF24]/35 dark:bg-[#FBBF24]/10 dark:text-[#FCD34D]'
+                        : 'border-[#B42318]/30 bg-[#B42318]/5 text-[#B42318] dark:border-[#F87171]/35 dark:bg-[#F87171]/10 dark:text-[#FCA5A5]'
+                  }`}
+                >
+                  <span>{buyAgainResult.message}</span>
+                  {buyAgainResult.addedCount > 0 && (
+                    <Link
+                      href="/cart"
+                      className="font-semibold underline underline-offset-4"
+                    >
+                      View Cart
+                    </Link>
+                  )}
+                </div>
+              )}
+
               {loadingOrders ? (
                 <div className="h-44 animate-pulse rounded-xl border border-[#E6E3DC] bg-[#EFECE6] dark:border-[#383838] dark:bg-[#222222]" />
               ) : ordersError ? (
@@ -391,14 +470,16 @@ export function AccountDashboard() {
               ) : (
                 <div className="space-y-3">
                   {orders.map((order) => (
-                    <Link
+                    <div
                       key={order._id}
-                      href={`/orders/${order._id}`}
-                      className="group flex flex-col gap-3 rounded-xl border border-[#E6E3DC] bg-white p-5 transition-colors hover:border-[#C9A227] sm:flex-row sm:items-center sm:justify-between dark:border-[#383838] dark:bg-[#222222] dark:hover:border-[#D4B13E]"
+                      className="flex flex-col gap-3 rounded-xl border border-[#E6E3DC] bg-white p-5 transition-colors hover:border-[#C9A227] sm:flex-row sm:items-center sm:justify-between dark:border-[#383838] dark:bg-[#222222] dark:hover:border-[#D4B13E]"
                     >
-                      <div className="min-w-0">
+                      <Link
+                        href={`/orders/${order._id}`}
+                        className="group min-w-0 flex-1"
+                      >
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="font-mono text-sm font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
+                          <span className="font-mono text-sm font-semibold text-[#1E1E1E] tabular-nums group-hover:text-[#C9A227] dark:text-[#F5F3EF] dark:group-hover:text-[#D4B13E]">
                             #{order.orderNumber}
                           </span>
                           <OrderStatusBadge status={order.status} />
@@ -408,21 +489,33 @@ export function AccountDashboard() {
                           {order.items.length}{' '}
                           {order.items.length === 1 ? 'item' : 'items'}
                         </p>
-                      </div>
-                      <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end sm:gap-1">
+                      </Link>
+                      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-2">
                         <span className="font-display text-xl font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
                           {formatINR(order.totalAmount)}
                         </span>
-                        <span className="text-xs font-semibold text-[#1E1E1E] group-hover:text-[#C9A227] dark:text-[#F5F3EF] dark:group-hover:text-[#D4B13E]">
-                          View Details &rarr;
-                        </span>
+                        <div className="flex items-center gap-3">
+                          <BuyAgainButton
+                            orderId={order._id}
+                            items={order.items}
+                            onResult={setBuyAgainResult}
+                          />
+                          <Link
+                            href={`/orders/${order._id}`}
+                            className="text-xs font-semibold text-[#1E1E1E] hover:text-[#C9A227] dark:text-[#F5F3EF] dark:hover:text-[#D4B13E]"
+                          >
+                            Details &rarr;
+                          </Link>
+                        </div>
                       </div>
-                    </Link>
+                    </div>
                   ))}
                 </div>
               )}
             </section>
           )}
+
+          {activeTab === 'wishlist' && <WishlistSection />}
 
           {activeTab === 'addresses' && (
             <AddressesSection

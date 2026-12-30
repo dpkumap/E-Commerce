@@ -58,6 +58,7 @@ export interface AuthUser {
   authProvider?: AuthProvider;
   createdAt?: string;
   addresses?: SavedAddress[];
+  wishlistCount?: number;
 }
 
 export interface AuthResponse {
@@ -80,6 +81,32 @@ export interface ChangePasswordResponse {
 export interface AddressesResponse {
   success: boolean;
   addresses: SavedAddress[];
+}
+
+export interface WishlistProduct {
+  id: number;
+  name: string;
+  image: string;
+  category: ProductCategory;
+  new_price: number;
+  old_price: number;
+  stock: number;
+  available: boolean;
+}
+
+export interface WishlistResponse {
+  success: boolean;
+  productIds: number[];
+  items: WishlistProduct[];
+}
+
+export interface WishlistMutationResponse {
+  success: boolean;
+  productIds: number[];
+}
+
+export interface WishlistSyncResponse extends WishlistResponse {
+  skippedCount: number;
 }
 
 export interface CartResponse {

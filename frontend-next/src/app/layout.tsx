@@ -10,6 +10,7 @@ import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import { AuthProvider } from '@/context/AuthContext';
 import { CartProvider } from '@/context/CartContext';
+import { WishlistProvider } from '@/context/WishlistContext';
 import './globals.css';
 
 const playfairDisplay = Playfair_Display({
@@ -55,10 +56,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="flex min-h-screen flex-col bg-[#F8F7F4] font-body text-[#1E1E1E] antialiased selection:bg-[#C9A227] selection:text-[#1E1E1E] dark:bg-[#171717] dark:text-[#F5F3EF]">
         <AuthProvider>
           <CartProvider>
-            <Navbar />
-            <main className="flex-1">{children}</main>
-            <Footer />
-            <AiChatDrawer />
+            <WishlistProvider>
+              <Navbar />
+              <main className="flex-1">{children}</main>
+              <Footer />
+              <AiChatDrawer />
+            </WishlistProvider>
           </CartProvider>
         </AuthProvider>
       </body>

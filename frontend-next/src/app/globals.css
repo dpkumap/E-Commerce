@@ -58,3 +58,31 @@ body {
   font-family: var(--font-raleway), "Raleway", ui-sans-serif, system-ui, sans-serif;
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  html.dark,
+  body,
+  html.dark body {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #1e1e1e !important;
+    color-scheme: light !important;
+  }
+
+  header,
+  footer {
+    display: none !important;
+  }
+
+  .print-receipt-sheet {
+    background: #ffffff !important;
+    color: #1e1e1e !important;
+    border-color: #e6e3dc !important;
+    box-shadow: none !important;
+  }
+}
