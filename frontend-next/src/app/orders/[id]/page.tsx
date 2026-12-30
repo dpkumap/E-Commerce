@@ -69,64 +69,75 @@ export default function OrderDetailPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-12">
-        <div className="h-56 animate-pulse rounded-3xl bg-neutral-200" />
+      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-12">
+        <div className="h-64 animate-pulse rounded-xl border border-[#E6E3DC] bg-[#EFECE6] dark:border-[#383838] dark:bg-[#222222]" />
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-20 text-center">
-        <h1 className="text-2xl font-bold text-[#333333]">Sign in required</h1>
-        <Link
-          href={`/login?next=/orders/${orderId}`}
-          className="mt-6 inline-flex rounded-full bg-[#333333] px-7 py-3 text-sm font-semibold text-[#FFD700]"
-        >
-          Login
-        </Link>
+      <div className="mx-auto max-w-lg px-4 py-20 text-center sm:px-6">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white px-6 py-12 dark:border-[#383838] dark:bg-[#222222]">
+          <h1 className="font-display text-2xl font-semibold text-[#1E1E1E] sm:text-3xl dark:text-[#F5F3EF]">
+            Sign in required
+          </h1>
+          <Link
+            href={`/login?next=/orders/${orderId}`}
+            className="mt-6 inline-flex rounded-lg bg-[#1E1E1E] px-7 py-3 text-sm font-semibold tracking-wide text-[#F8F7F4] transition-opacity hover:opacity-90 dark:bg-[#F5F3EF] dark:text-[#171717]"
+          >
+            Login
+          </Link>
+        </div>
       </div>
     );
   }
 
   if (!order) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-20 text-center">
-        <h1 className="text-2xl font-bold text-[#333333]">Order unavailable</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          {error ?? 'We could not find this order.'}
-        </p>
-        <Link
-          href="/orders"
-          className="mt-6 inline-flex rounded-full bg-[#333333] px-6 py-2.5 text-sm font-semibold text-[#FFD700]"
-        >
-          Back to Orders
-        </Link>
+      <div className="mx-auto max-w-lg px-4 py-20 text-center sm:px-6">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white px-6 py-12 dark:border-[#383838] dark:bg-[#222222]">
+          <h1 className="font-display text-2xl font-semibold text-[#1E1E1E] sm:text-3xl dark:text-[#F5F3EF]">
+            Order unavailable
+          </h1>
+          <p className="mt-2 text-sm text-[#74706A] dark:text-[#AAA69E]">
+            {error ?? 'We could not find this order.'}
+          </p>
+          <Link
+            href="/orders"
+            className="mt-6 inline-flex rounded-lg bg-[#1E1E1E] px-6 py-3 text-sm font-semibold tracking-wide text-[#F8F7F4] transition-opacity hover:opacity-90 dark:bg-[#F5F3EF] dark:text-[#171717]"
+          >
+            Back to Orders
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-12 lg:py-12">
       <Link
         href="/orders"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-500 hover:text-[#333333]"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#74706A] transition-colors hover:text-[#C9A227] dark:text-[#AAA69E] dark:hover:text-[#D4B13E]"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         Back to My Orders
       </Link>
 
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E3DC] pb-6 dark:border-[#383838]">
         <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-mono text-2xl font-extrabold text-[#333333]">
-              {order.orderNumber}
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
+            Order Detail
+          </span>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <h1 className="font-mono text-2xl font-semibold tracking-tight text-[#1E1E1E] tabular-nums sm:text-3xl dark:text-[#F5F3EF]">
+              #{order.orderNumber}
             </h1>
             <OrderStatusBadge status={order.status} />
           </div>
-          <p className="mt-1 text-xs text-neutral-500">
-            Placed on {formatDateTime(order.createdAt)} · Stock state:{' '}
-            <span className="font-medium text-[#333333]">
+          <p className="mt-1.5 text-xs text-[#74706A] dark:text-[#AAA69E]">
+            Placed on {formatDateTime(order.createdAt)} &bull; Stock state:{' '}
+            <span className="rounded-sm bg-[#EFECE6] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1E1E1E] dark:bg-[#2A2A2A] dark:text-[#F5F3EF]">
               {order.stockState}
             </span>
           </p>
@@ -137,7 +148,7 @@ export default function OrderDetailPage() {
             type="button"
             disabled={cancelling}
             onClick={handleCancel}
-            className="rounded-full border border-rose-300 bg-white px-5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+            className="rounded-lg border border-[#B42318] bg-transparent px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.08em] text-[#B42318] transition-colors hover:bg-[#B42318] hover:text-white disabled:opacity-50 dark:border-[#F87171] dark:text-[#FCA5A5] dark:hover:bg-[#B42318] dark:hover:text-white"
           >
             {cancelling ? 'Cancelling…' : 'Cancel Pending Order'}
           </button>
@@ -145,29 +156,29 @@ export default function OrderDetailPage() {
       </div>
 
       {error && (
-        <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div className="mt-5 rounded-xl border border-[#B42318]/30 bg-[#B42318]/5 px-4 py-3 text-sm text-[#B42318] dark:border-[#F87171]/35 dark:bg-[#F87171]/10 dark:text-[#FCA5A5]">
           {error}
         </div>
       )}
 
       {order.failureReason && (
-        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+        <div className="mt-5 rounded-xl border border-[#9A6700]/30 bg-[#9A6700]/10 px-4 py-3 text-xs font-medium text-[#9A6700] dark:border-[#FBBF24]/35 dark:bg-[#FBBF24]/10 dark:text-[#FCD34D]">
           Note: {order.failureReason}
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 md:grid-cols-3">
-        {/* Items */}
-        <div className="space-y-3 rounded-3xl border border-neutral-200 bg-white p-6 md:col-span-2">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-500">
-            Ordered Items
+      <div className="mt-8 grid gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+        {/* Ordered Items Snapshot */}
+        <section className="min-w-0 space-y-4 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:p-7 lg:col-span-7 dark:border-[#383838] dark:bg-[#222222]">
+          <h2 className="border-b border-[#E6E3DC] pb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:border-[#383838] dark:text-[#AAA69E]">
+            Line-Item Snapshot
           </h2>
           {order.items.map((item) => (
             <div
               key={`${item.productId}-${item.name}`}
-              className="flex items-center gap-4 border-b border-neutral-100 pb-3 last:border-b-0 last:pb-0"
+              className="flex items-center gap-4 border-b border-[#E6E3DC] pb-4 last:border-b-0 last:pb-0 dark:border-[#383838]"
             >
-              <div className="relative h-16 w-14 shrink-0 overflow-hidden rounded-xl bg-neutral-100">
+              <div className="relative aspect-[3/4] w-14 shrink-0 overflow-hidden rounded-sm bg-[#EFECE6] dark:bg-[#2A2A2A]">
                 <Image
                   src={item.image}
                   alt={item.name}
@@ -179,68 +190,78 @@ export default function OrderDetailPage() {
               <div className="min-w-0 flex-1">
                 <Link
                   href={`/product/${item.productId}`}
-                  className="text-sm font-semibold text-[#333333] hover:underline"
+                  className="text-sm font-semibold text-[#1E1E1E] transition-colors hover:text-[#C9A227] dark:text-[#F5F3EF] dark:hover:text-[#D4B13E]"
                 >
                   {item.name}
                 </Link>
-                <p className="text-xs text-neutral-500">
-                  {formatINR(item.unitPrice)} × {item.quantity}
+                <p className="mt-0.5 text-xs text-[#74706A] tabular-nums dark:text-[#AAA69E]">
+                  {formatINR(item.unitPrice)} &times; {item.quantity}
                 </p>
               </div>
-              <span className="text-sm font-bold text-[#333333]">
+              <span className="shrink-0 text-sm font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
                 {formatINR(item.lineTotal)}
               </span>
             </div>
           ))}
 
-          <div className="flex justify-between border-t border-neutral-200 pt-4 text-base font-extrabold text-[#333333]">
-            <span>Total Paid / Payable</span>
-            <span>{formatINR(order.totalAmount)}</span>
+          <div className="flex items-baseline justify-between border-t border-[#E6E3DC] pt-4 tabular-nums dark:border-[#383838]">
+            <span className="text-sm font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
+              Total Paid / Payable
+            </span>
+            <span className="font-display text-2xl font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
+              {formatINR(order.totalAmount)}
+            </span>
           </div>
-        </div>
+        </section>
 
-        {/* Shipping & payment */}
-        <div className="space-y-5 rounded-3xl border border-neutral-200 bg-white p-6 text-sm">
+        {/* Shipping & Payment Details */}
+        <aside className="min-w-0 space-y-6 rounded-xl border border-[#E6E3DC] bg-white p-5 text-sm sm:p-7 lg:col-span-5 dark:border-[#383838] dark:bg-[#222222]">
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-              Shipping Address
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
+              Shipping Destination
             </h2>
-            <p className="mt-2 font-semibold text-[#333333]">
+            <p className="mt-2 font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
               {order.shippingAddress.fullName}
             </p>
-            <p className="text-neutral-600">{order.shippingAddress.line1}</p>
+            <p className="text-[#74706A] dark:text-[#AAA69E]">
+              {order.shippingAddress.line1}
+            </p>
             {order.shippingAddress.line2 && (
-              <p className="text-neutral-600">{order.shippingAddress.line2}</p>
+              <p className="text-[#74706A] dark:text-[#AAA69E]">
+                {order.shippingAddress.line2}
+              </p>
             )}
-            <p className="text-neutral-600">
+            <p className="text-[#74706A] tabular-nums dark:text-[#AAA69E]">
               {order.shippingAddress.city}, {order.shippingAddress.state} —{' '}
               {order.shippingAddress.postalCode}
             </p>
-            <p className="text-neutral-600">{order.shippingAddress.phone}</p>
+            <p className="text-[#74706A] tabular-nums dark:text-[#AAA69E]">
+              {order.shippingAddress.phone}
+            </p>
           </div>
 
-          <div className="border-t border-neutral-100 pt-4">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+          <div className="border-t border-[#E6E3DC] pt-5 dark:border-[#383838]">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
               Payment Details
             </h2>
-            <p className="mt-2 text-xs text-neutral-600">
+            <p className="mt-2 text-xs text-[#74706A] dark:text-[#AAA69E]">
               Provider:{' '}
-              <span className="font-medium capitalize text-[#333333]">
+              <span className="font-semibold capitalize text-[#1E1E1E] dark:text-[#F5F3EF]">
                 {order.paymentProvider}
               </span>
             </p>
             {order.providerPaymentId && (
-              <p className="mt-1 break-all font-mono text-[11px] text-neutral-500">
+              <p className="mt-1.5 break-all font-mono text-[11px] text-[#74706A] dark:text-[#AAA69E]">
                 Payment: {order.providerPaymentId}
               </p>
             )}
             {order.paidAt && (
-              <p className="mt-1 text-xs text-emerald-700">
+              <p className="mt-1.5 text-xs font-medium text-[#2D6A4F] dark:text-[#6EE7B7]">
                 Paid on {formatDateTime(order.paidAt)}
               </p>
             )}
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

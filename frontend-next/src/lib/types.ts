@@ -16,9 +16,16 @@ export interface Product {
   score?: number | null;
 }
 
+export interface SemanticSearchAppliedFilters {
+  category?: ProductCategory;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
 export interface SemanticSearchResponse {
   query: string;
   count: number;
+  appliedFilters?: SemanticSearchAppliedFilters;
   results: Product[];
 }
 

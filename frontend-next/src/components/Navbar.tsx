@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -9,15 +8,17 @@ import {
   Package,
   Search,
   ShoppingBag,
+  Sparkles,
   User,
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { openAiStylistDrawer } from './AiStylistTrigger';
+import { ThemeToggle } from './ThemeToggle';
 
 const NAV_LINKS = [
-  { href: '/', label: 'Shop' },
   { href: '/mens', label: 'Men' },
   { href: '/womens', label: 'Women' },
   { href: '/kids', label: 'Kids' },
@@ -29,6 +30,7 @@ export function Navbar() {
   const { user, logout } = useAuth();
   const { totalItems, syncNotice, dismissSyncNotice } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
 
   const handleSearch = (e: FormEvent) => {
@@ -39,86 +41,142 @@ export function Navbar() {
     } else {
       router.push(`/search?q=${encodeURIComponent(trimmed)}`);
     }
+    setSearchOpen(false);
     setMobileOpen(false);
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        {/* Brand */}
-        <Link
-          href="/"
-          className="flex shrink-0 items-center gap-2.5 text-[#333333]"
-        >
-          <Image
-            src="/images/logo34.png"
-            alt="CrownMode logo"
-            width={36}
-            height={36}
-            className="h-9 w-9 rounded-lg object-contain"
-          />
-          <span className="text-lg font-extrabold tracking-tight">
-            Crown<span className="text-[#c9a400]">Mode</span>
-          </span>
-        </Link>
-
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-6 md:flex" aria-label="Main">
-          {NAV_LINKS.map((link) => {
-            const active =
-              link.href === '/'
-                ? pathname === '/'
-                : pathname.startsWith(link.href);
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`relative py-1 text-sm font-medium transition ${
-                  active
-                    ? 'text-[#333333]'
-                    : 'text-neutral-500 hover:text-[#333333]'
-                }`}
-              >
-                {link.label}
-                {active && (
-                  <span className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-[#FFD700]" />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Search form */}
-        <form
-          onSubmit={handleSearch}
-          className="hidden max-w-xs flex-1 items-center rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 focus-within:border-[#333333] focus-within:bg-white lg:flex"
-        >
-          <Search className="mr-2 h-4 w-4 text-neutral-400" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="AI search: casual jackets under ₹1500"
-            aria-label="Search products"
-            className="w-full bg-transparent text-sm text-[#333333] outline-none placeholder:text-neutral-400"
-          />
-        </form>
-
-        {/* Actions */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            href="/search"
-            aria-label="Search"
-            className="rounded-full p-2 text-neutral-600 hover:bg-neutral-100 hover:text-[#333333] lg:hidden"
+    <header className="sticky top-0 z-40 border-b border-[#E6E3DC] bg-[#F8F7F4] transition-colors duration-150 dark:border-[#383838] dark:bg-[#171717]">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:h-20 sm:px-6 lg:px-12">
+        {/* Left: Mobile Menu + Brand + Primary Category Links */}
+        <div className="flex items-center gap-3 sm:gap-8 lg:gap-10">
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label="Toggle navigation menu"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#1E1E1E] md:hidden dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF]"
           >
-            <Search className="h-5 w-5" />
+            {mobileOpen ? (
+              <X className="h-4 w-4" />
+            ) : (
+              <Menu className="h-4 w-4" />
+            )}
+          </button>
+
+          <Link
+            href="/"
+            className="flex shrink-0 items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-[#C9A227]"
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              className="shrink-0 text-[#C9A227]"
+            >
+              <path
+                d="M3 18H21V20H3V18ZM3 7L7.5 11.5L12 5L16.5 11.5L21 7V16H3V7Z"
+                fill="currentColor"
+              />
+            </svg>
+            <span className="font-display text-lg font-semibold tracking-tight text-[#1E1E1E] sm:text-xl dark:text-[#F5F3EF]">
+              CROWNMODE
+            </span>
           </Link>
 
+          <nav
+            className="hidden items-center gap-6 md:flex lg:gap-8"
+            aria-label="Primary categories"
+          >
+            {NAV_LINKS.map((link) => {
+              const active = pathname.startsWith(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`relative py-1 text-sm font-semibold tracking-wide transition-colors duration-150 ${
+                    active
+                      ? 'text-[#1E1E1E] dark:text-[#F5F3EF]'
+                      : 'text-[#74706A] hover:text-[#1E1E1E] dark:text-[#AAA69E] dark:hover:text-[#F5F3EF]'
+                  }`}
+                >
+                  {link.label}
+                  {active && (
+                    <span className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-[#C9A227]" />
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Right: Search, AI Stylist Pill, Cart, Account/Logout, Theme Toggle */}
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Desktop expandable search */}
+          <div className="hidden items-center gap-2 lg:flex">
+            {searchOpen && (
+              <form onSubmit={handleSearch} className="w-60">
+                <input
+                  type="search"
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search shirts, jackets, ₹…"
+                  aria-label="Search CrownMode catalog"
+                  className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2 text-xs text-[#1E1E1E] outline-none placeholder:text-[#74706A] focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:placeholder:text-[#AAA69E]"
+                />
+              </form>
+            )}
+            <button
+              type="button"
+              onClick={() => setSearchOpen((prev) => !prev)}
+              aria-label="Toggle search bar"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#1E1E1E] transition-colors duration-150 hover:border-[#1E1E1E] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:border-[#C9A227]"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+          </div>
+
+          <Link
+            href="/search"
+            aria-label="Search catalog"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#1E1E1E] lg:hidden dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF]"
+          >
+            <Search className="h-4 w-4" />
+          </Link>
+
+          {/* AI Stylist Pill */}
+          <button
+            type="button"
+            onClick={openAiStylistDrawer}
+            className="group hidden items-center gap-1.5 rounded-full border border-[#C9A227] bg-white px-4 py-2 text-xs font-semibold tracking-wider text-[#1E1E1E] transition-colors duration-150 hover:bg-[#C9A227] hover:text-[#1E1E1E] sm:inline-flex dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:bg-[#C9A227] dark:hover:text-[#1E1E1E]"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#C9A227] group-hover:text-[#1E1E1E]" />
+            AI Stylist
+          </button>
+
+          {/* Cart */}
+          <Link
+            href="/cart"
+            aria-label={`Shopping bag with ${totalItems} items`}
+            className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#1E1E1E] transition-colors duration-150 hover:border-[#1E1E1E] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:border-[#C9A227]"
+          >
+            <ShoppingBag className="h-4 w-4" />
+            {totalItems > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1E1E1E] px-1 font-mono text-[10px] font-semibold text-[#F8F7F4] tabular-nums dark:bg-[#F5F3EF] dark:text-[#171717]">
+                {totalItems > 99 ? '99+' : totalItems}
+              </span>
+            )}
+          </Link>
+
+          {/* Account / Orders / Logout */}
           {user ? (
-            <div className="hidden items-center gap-2 sm:flex">
+            <div className="hidden items-center gap-2 md:flex">
               <Link
                 href="/orders"
-                className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 px-3 py-1.5 text-xs font-medium text-[#333333] transition hover:border-[#333333]"
+                aria-label="My Orders"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-white px-3.5 text-xs font-semibold text-[#1E1E1E] transition-colors duration-150 hover:border-[#1E1E1E] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:border-[#C9A227]"
               >
                 <Package className="h-3.5 w-3.5" />
                 Orders
@@ -127,84 +185,83 @@ export function Navbar() {
                 type="button"
                 onClick={logout}
                 title={`Signed in as ${user.email}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 transition hover:border-rose-300 hover:text-rose-700"
+                aria-label="Logout"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#74706A] transition-colors duration-150 hover:border-[#B42318] hover:text-[#B42318] dark:border-[#383838] dark:bg-[#222222] dark:text-[#AAA69E] dark:hover:border-[#F87171] dark:hover:text-[#F87171]"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                Logout
+                <LogOut className="h-4 w-4" />
               </button>
             </div>
           ) : (
             <Link
               href="/login"
-              className="hidden items-center gap-1.5 rounded-full border border-[#333333] px-4 py-1.5 text-xs font-semibold text-[#333333] transition hover:bg-[#333333] hover:text-[#FFD700] sm:inline-flex"
+              aria-label="Account and login"
+              className="hidden h-10 w-10 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#1E1E1E] transition-colors duration-150 hover:border-[#1E1E1E] md:inline-flex dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:border-[#C9A227]"
             >
-              <User className="h-3.5 w-3.5" />
-              Login
+              <User className="h-4 w-4" />
             </Link>
           )}
 
-          <Link
-            href="/cart"
-            aria-label={`Cart with ${totalItems} items`}
-            className="relative inline-flex items-center justify-center rounded-full bg-[#333333] p-2 text-white transition hover:bg-black"
-          >
-            <ShoppingBag className="h-4 w-4" />
-            {totalItems > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FFD700] px-1 text-[10px] font-bold text-[#333333]">
-                {totalItems > 99 ? '99+' : totalItems}
-              </span>
-            )}
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label="Toggle menu"
-            className="rounded-full p-2 text-neutral-700 hover:bg-neutral-100 md:hidden"
-          >
-            {mobileOpen ? (
-              <X className="h-5 w-5" />
-            ) : (
-              <Menu className="h-5 w-5" />
-            )}
-          </button>
+          {/* Theme Toggle */}
+          <div className="hidden sm:block">
+            <ThemeToggle />
+          </div>
+          <div className="sm:hidden">
+            <ThemeToggle compact />
+          </div>
         </div>
       </div>
 
-      {/* Mobile drawer */}
+      {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="border-t border-neutral-200 bg-white px-4 pb-4 pt-3 md:hidden">
-          <form
-            onSubmit={handleSearch}
-            className="mb-3 flex items-center rounded-full border border-neutral-200 bg-neutral-50 px-3 py-2"
-          >
-            <Search className="mr-2 h-4 w-4 text-neutral-400" />
+        <div className="border-t border-[#E6E3DC] bg-[#F8F7F4] px-4 pb-5 pt-4 md:hidden dark:border-[#383838] dark:bg-[#171717]">
+          <form onSubmit={handleSearch} className="mb-4">
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search CrownMode..."
-              className="w-full bg-transparent text-sm outline-none"
+              placeholder="Search shirts, jackets, budget in ₹…"
+              className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2.5 text-sm text-[#1E1E1E] outline-none placeholder:text-[#74706A] focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:placeholder:text-[#AAA69E]"
             />
           </form>
+
           <nav className="flex flex-col gap-1">
+            <Link
+              href="/"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-lg px-3 py-2.5 text-sm font-semibold text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+            >
+              Home
+            </Link>
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 onClick={() => setMobileOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-[#333333] hover:bg-neutral-100"
+                className="rounded-lg px-3 py-2.5 text-sm font-semibold text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
               >
                 {link.label}
               </Link>
             ))}
-            <div className="my-1 border-t border-neutral-100" />
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                openAiStylistDrawer();
+              }}
+              className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[#9E7D14] hover:bg-[#EFECE6] dark:text-[#D4B13E] dark:hover:bg-[#2A2A2A]"
+            >
+              <Sparkles className="h-4 w-4 text-[#C9A227]" />
+              AI Stylist
+            </button>
+
+            <div className="my-2 border-t border-[#E6E3DC] dark:border-[#383838]" />
+
             {user ? (
               <>
                 <Link
                   href="/orders"
                   onClick={() => setMobileOpen(false)}
-                  className="rounded-lg px-3 py-2 text-sm font-medium text-[#333333] hover:bg-neutral-100"
+                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
                 >
                   My Orders
                 </Link>
@@ -214,7 +271,7 @@ export function Navbar() {
                     logout();
                     setMobileOpen(false);
                   }}
-                  className="rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-600 hover:bg-rose-50"
+                  className="rounded-lg px-3 py-2.5 text-left text-sm font-medium text-[#B42318] hover:bg-[#EFECE6] dark:text-[#F87171] dark:hover:bg-[#2A2A2A]"
                 >
                   Logout ({user.name})
                 </button>
@@ -223,7 +280,7 @@ export function Navbar() {
               <Link
                 href="/login"
                 onClick={() => setMobileOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-semibold text-[#333333] hover:bg-neutral-100"
+                className="rounded-lg px-3 py-2.5 text-sm font-semibold text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
               >
                 Login / Sign Up
               </Link>
@@ -234,13 +291,13 @@ export function Navbar() {
 
       {/* Guest cart sync warning */}
       {syncNotice && (
-        <div className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2">
+        <div className="border-t border-[#C9A227]/40 bg-[#EFECE6] px-4 py-2 text-xs text-[#1E1E1E] dark:bg-[#2A2A2A] dark:text-[#F5F3EF]">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 lg:px-8">
             <span>{syncNotice}</span>
             <button
               type="button"
               onClick={dismissSyncNotice}
-              className="font-semibold underline hover:text-black"
+              className="font-semibold underline hover:text-[#C9A227]"
             >
               Dismiss
             </button>

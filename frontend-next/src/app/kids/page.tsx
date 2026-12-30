@@ -13,9 +13,10 @@ export default async function KidsPage() {
 
   return (
     <CategoryCatalog
+      eyebrow="CROWNMODE / KIDS"
       title="Kids' Collection"
       subtitle="Durable, comfortable everyday layers designed for kids."
-      bannerSrc="/images/banner_kids.png"
+      descriptor="Kids' Apparel & Layers"
       initialProducts={data}
       unavailable={unavailable}
     />

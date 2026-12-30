@@ -20,47 +20,49 @@ export function ProductCard({
   return (
     <Link
       href={`/product/${product.id}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white transition hover:-translate-y-0.5 hover:border-[#333333]/30 hover:shadow-lg"
+      className="group flex h-full flex-col overflow-hidden rounded-xl border border-[#E6E3DC] bg-white transition-colors duration-200 hover:border-[#1E1E1E] dark:border-[#383838] dark:bg-[#222222] dark:hover:border-[#C9A227]"
     >
-      <div className="relative aspect-[4/5] w-full overflow-hidden bg-neutral-100">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#EFECE6] dark:bg-[#2A2A2A]">
         <Image
           src={product.image}
           alt={product.name}
           fill
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-          className="object-cover object-top transition duration-300 group-hover:scale-105"
+          className="object-cover object-top transition-transform duration-300 ease-out group-hover:scale-[1.03]"
         />
         {discount > 0 && (
-          <span className="absolute left-3 top-3 rounded-full bg-[#333333] px-2.5 py-1 text-xs font-semibold text-[#FFD700]">
+          <span className="absolute left-3 top-3 inline-flex items-center rounded-sm border border-[#E6E3DC] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-[#1E1E1E] tabular-nums dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF]">
             {discount}% OFF
           </span>
         )}
         {showScore && typeof product.score === 'number' && (
-          <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[#333333] backdrop-blur">
-            Match {Math.round(product.score * 100)}%
+          <span className="absolute right-3 top-3 rounded-sm border border-[#E6E3DC] bg-white/95 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E1E1E] tabular-nums dark:border-[#383838] dark:bg-[#222222]/95 dark:text-[#D4B13E]">
+            {Math.round(product.score * 100)}% Match
           </span>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            {getCategoryLabel(product.category)}
-          </span>
-          <StockBadge stock={product.stock} available={product.available} />
+      <div className="flex flex-1 flex-col justify-between gap-2.5 p-4">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#74706A] dark:text-[#AAA69E]">
+              {getCategoryLabel(product.category)}
+            </span>
+            <StockBadge stock={product.stock} available={product.available} />
+          </div>
+
+          <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-[#1E1E1E] sm:text-[15px] dark:text-[#F5F3EF]">
+            {product.name}
+          </h3>
         </div>
 
-        <h3 className="line-clamp-2 text-sm font-medium text-[#333333] group-hover:text-black">
-          {product.name}
-        </h3>
-
-        <div className="mt-auto flex items-baseline gap-2 pt-1">
-          <span className="text-base font-bold text-[#333333]">
+        <div className="flex flex-wrap items-baseline gap-2 pt-1 tabular-nums">
+          <span className="text-base font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
             {formatINR(product.new_price)}
           </span>
           {product.old_price > product.new_price && (
-            <span className="text-xs text-neutral-400 line-through">
-              {formatINR(product.old_price)}
+            <span className="text-xs text-[#74706A] line-through dark:text-[#AAA69E]">
+              MRP {formatINR(product.old_price)}
             </span>
           )}
         </div>

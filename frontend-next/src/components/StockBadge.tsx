@@ -12,14 +12,14 @@ export function StockBadge({
   const badge = getStockBadge(stock, available);
   const styles =
     badge.tone === 'in'
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      ? 'text-[#2D6A4F] dark:text-[#6EE7B7]'
       : badge.tone === 'low'
-        ? 'bg-amber-50 text-amber-800 border-amber-200'
-        : 'bg-rose-50 text-rose-700 border-rose-200';
+        ? 'text-[#9A6700] dark:text-[#FBBF24]'
+        : 'text-[#B42318] dark:text-[#F87171]';
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${styles} ${className}`}
+      className={`inline-flex items-center rounded-sm text-xs font-semibold tracking-wide ${styles} ${className}`}
     >
       {badge.label}
     </span>

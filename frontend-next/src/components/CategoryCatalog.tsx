@@ -1,22 +1,28 @@
 'use client';
 
 import Image from 'next/image';
+import { Crown } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { formatINR } from '@/lib/format';
 import type { Product } from '@/lib/types';
 import { ProductCard } from './ProductCard';
 
 type SortMode = 'newest' | 'price-asc' | 'price-desc';
 
 export function CategoryCatalog({
+  eyebrow = 'CROWNMODE COLLECTION',
   title,
   subtitle,
+  descriptor,
   bannerSrc,
   initialProducts,
   unavailable,
 }: {
+  eyebrow?: string;
   title: string;
   subtitle: string;
-  bannerSrc: string;
+  descriptor?: string;
+  bannerSrc?: string;
   initialProducts: Product[];
   unavailable: boolean;
 }) {
@@ -38,65 +44,121 @@ export function CategoryCatalog({
     return list;
   }, [initialProducts, sort]);
 
+  const minPrice = useMemo(() => {
+    if (initialProducts.length === 0) return null;
+    return Math.min(...initialProducts.map((p) => p.new_price));
+  }, [initialProducts]);
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Banner */}
-      <div className="relative mb-8 h-48 overflow-hidden rounded-3xl bg-neutral-100 sm:h-64">
-        <Image
-          src={bannerSrc}
-          alt={title}
-          fill
-          priority
-          sizes="(max-width: 1280px) 100vw, 1280px"
-          className="object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#333333]/80 via-[#333333]/35 to-transparent" />
-        <div className="relative flex h-full flex-col justify-center px-6 sm:px-10">
-          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-            {title}
-          </h1>
-          <p className="mt-2 max-w-md text-sm text-neutral-200">{subtitle}</p>
+    <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-5 sm:px-6 sm:pt-6 lg:px-12">
+      {/* Editorial Category Banner */}
+      <section className="mb-8 grid overflow-hidden rounded-xl border border-[#383838] bg-[#171717] lg:grid-cols-12">
+        <div
+          className={`flex flex-col justify-between gap-6 p-6 sm:p-10 ${
+            bannerSrc ? 'lg:col-span-8' : 'lg:col-span-12 lg:py-12'
+          }`}
+        >
+          <div className="flex max-w-2xl flex-col gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D4B13E]">
+              {eyebrow}
+            </span>
+            <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight text-[#F5F3EF] sm:text-5xl">
+              {title}
+            </h1>
+            <p className="max-w-lg text-sm leading-relaxed text-[#AAA69E] sm:text-base">
+              {subtitle}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            {minPrice !== null && (
+              <div className="rounded-lg border border-[#383838] bg-[#222222] px-5 py-3">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#D4B13E]">
+                  Season Edit
+                </span>
+                <p className="mt-0.5 text-sm font-semibold text-[#F5F3EF] tabular-nums">
+                  Starting at {formatINR(minPrice)}
+                </p>
+              </div>
+            )}
+
+            {!bannerSrc && (
+              <div className="hidden items-center gap-2 rounded-full border border-[#383838] bg-[#222222] px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#D4B13E] sm:inline-flex">
+                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                Everyday Capsule
+              </div>
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* Count & sort bar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-4">
-        <p className="text-sm text-neutral-600">
-          Showing{' '}
-          <span className="font-semibold text-[#333333]">
-            {sortedProducts.length}
-          </span>{' '}
-          {sortedProducts.length === 1 ? 'product' : 'products'}
-        </p>
+        {bannerSrc && (
+          <div className="relative min-h-[260px] w-full overflow-hidden bg-[#222222] sm:min-h-[300px] lg:col-span-4 lg:min-h-[340px]">
+            <Image
+              src={bannerSrc}
+              alt={title}
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 33vw"
+              className="object-cover object-top"
+            />
+          </div>
+        )}
+      </section>
 
-        <div className="flex items-center gap-2">
-          <label htmlFor="sort-select" className="text-xs font-medium text-neutral-500">
-            Sort by
+      {/* Live Product Count & Sort Toolbar */}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-y border-[#E6E3DC] py-4 dark:border-[#383838]">
+        <div className="flex items-center gap-3 text-sm">
+          <p className="font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
+            {sortedProducts.length}{' '}
+            {sortedProducts.length === 1 ? 'product' : 'products'}
+          </p>
+          {descriptor && (
+            <>
+              <span
+                className="text-[#E6E3DC] dark:text-[#383838]"
+                aria-hidden="true"
+              >
+                |
+              </span>
+              <span className="hidden text-[#74706A] sm:inline dark:text-[#AAA69E]">
+                {descriptor}
+              </span>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <label
+            htmlFor="category-sort-select"
+            className="text-xs font-semibold uppercase tracking-[0.08em] text-[#74706A] dark:text-[#AAA69E]"
+          >
+            Sort By
           </label>
           <select
-            id="sort-select"
+            id="category-sort-select"
             value={sort}
             onChange={(e) => setSort(e.target.value as SortMode)}
-            className="rounded-full border border-neutral-300 bg-white px-4 py-1.5 text-sm text-[#333333] outline-none focus:border-[#333333]"
+            className="rounded-lg border border-[#E6E3DC] bg-white px-4 py-2 text-xs font-semibold text-[#1E1E1E] outline-none focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF]"
           >
             <option value="newest">Newest</option>
-            <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
+            <option value="price-asc">Price Low–High</option>
+            <option value="price-desc">Price High–Low</option>
           </select>
         </div>
       </div>
 
       {unavailable ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center text-sm text-amber-900">
-          Could not load products right now. Please make sure the backend API is
-          running and refresh the page.
+        <div className="rounded-xl border border-[#C9A227]/40 bg-[#EFECE6] p-8 text-center text-sm text-[#1E1E1E] dark:bg-[#222222] dark:text-[#F5F3EF]">
+          Could not load products right now. Please make sure{' '}
+          <code className="font-mono text-xs">backend-nest</code> is running and
+          refresh the page.
         </div>
       ) : sortedProducts.length === 0 ? (
-        <div className="rounded-2xl border border-neutral-200 bg-white p-12 text-center text-sm text-neutral-500">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white p-12 text-center text-sm text-[#74706A] dark:border-[#383838] dark:bg-[#222222] dark:text-[#AAA69E]">
           No products found in this category yet.
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-6 md:grid-cols-3 lg:grid-cols-4">
           {sortedProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
