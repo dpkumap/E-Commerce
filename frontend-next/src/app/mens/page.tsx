@@ -12,9 +12,11 @@ export default async function MensPage() {
 
   return (
     <CategoryCatalog
+      eyebrow="CROWNMODE / MEN"
       title="Men's Collection"
-      subtitle="Outerwear, essentials, and everyday fits for men."
-      bannerSrc="/images/banner_mens.png"
+      subtitle="Outerwear, essentials, and everyday tailored silhouettes for men."
+      descriptor="Men's Apparel & Outerwear"
+      bannerSrc="/images/category_men.jpg"
       initialProducts={data}
       unavailable={unavailable}
     />

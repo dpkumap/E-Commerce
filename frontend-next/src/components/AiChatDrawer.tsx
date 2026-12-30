@@ -3,7 +3,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  Bot,
   Send,
   Sparkles,
   Square,
@@ -63,7 +62,15 @@ export function AiChatDrawer() {
   }, [messages, open]);
 
   useEffect(() => {
+    const handleOpen = () => setOpen(true);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('crownmode:open-ai-stylist', handleOpen);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.removeEventListener('crownmode:open-ai-stylist', handleOpen);
+      window.removeEventListener('keydown', handleKeyDown);
       abortRef.current?.abort();
     };
   }, []);
@@ -204,194 +211,260 @@ export function AiChatDrawer() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open AI shopping assistant"
-          className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full bg-[#333333] px-5 py-3.5 text-sm font-semibold text-[#FFD700] shadow-xl transition hover:scale-105 hover:bg-black"
+          className="group fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full border border-[#C9A227] bg-[#1E1E1E] px-5 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#F5F3EF] transition-colors duration-150 hover:bg-[#C9A227] hover:text-[#1E1E1E] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:bg-[#C9A227] dark:hover:text-[#1E1E1E]"
         >
-          <Sparkles className="h-4 w-4" />
-          Ask AI Stylist
+          <Sparkles className="h-4 w-4 text-[#C9A227] transition-colors group-hover:text-[#1E1E1E]" />
+          AI Stylist
         </button>
       )}
 
-      {/* Drawer panel */}
+      {/* Backdrop + Right Slide-Over Drawer */}
       {open && (
-        <aside
-          aria-label="CrownMode AI Shopping Assistant"
-          className="fixed inset-x-3 bottom-3 top-16 z-50 flex flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-2xl sm:inset-x-auto sm:bottom-5 sm:right-5 sm:top-auto sm:h-[620px] sm:w-[410px]"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between bg-[#333333] px-4 py-3 text-white">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FFD700] text-[#333333]">
-                <Bot className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="text-sm font-bold leading-tight">
-                  CrownMode AI Assistant
-                </h2>
-                <p className="text-[11px] text-neutral-300">
-                  Live catalog · INR (₹) pricing
-                </p>
+        <>
+          <div
+            onClick={() => setOpen(false)}
+            aria-hidden="true"
+            className="fixed inset-0 z-40 bg-[#171717]/55 transition-opacity"
+          />
+
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="CrownMode AI Shopping Assistant"
+            className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-full flex-col border-l border-[#E6E3DC] bg-[#F8F7F4] sm:w-[440px] dark:border-[#383838] dark:bg-[#171717]"
+          >
+            {/* Compact Editorial Drawer Header + Quick Filters */}
+            <div className="flex flex-col gap-3 border-b border-[#E6E3DC] bg-white px-5 py-4 dark:border-[#383838] dark:bg-[#222222]">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#171717] text-[#C9A227] dark:bg-[#2A2A2A] dark:text-[#D4B13E]">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-lg font-semibold leading-tight text-[#1E1E1E] dark:text-[#F5F3EF]">
+                      AI Stylist
+                    </h2>
+                    <p className="text-[11px] font-medium tracking-wide text-[#74706A] dark:text-[#AAA69E]">
+                      Curated INR (₹) outfit matching
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    title="Clear conversation"
+                    aria-label="Clear conversation"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E6E3DC] bg-[#F8F7F4] text-[#74706A] transition-colors hover:border-[#C9A227] hover:text-[#1E1E1E] dark:border-[#383838] dark:bg-[#171717] dark:text-[#AAA69E] dark:hover:border-[#D4B13E] dark:hover:text-[#F5F3EF]"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    aria-label="Close AI assistant"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E6E3DC] bg-[#F8F7F4] text-[#1E1E1E] transition-colors hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleClear}
-                title="Clear conversation"
-                className="rounded-full p-1.5 text-neutral-300 hover:bg-white/10 hover:text-white"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close AI assistant"
-                className="rounded-full p-1.5 text-neutral-300 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
 
-          {/* Optional quick filters */}
-          <div className="flex items-center gap-2 border-b border-neutral-200 bg-neutral-50 px-3 py-2">
-            <select
-              value={category}
-              onChange={(e) =>
-                setCategory(e.target.value as ProductCategory | '')
-              }
-              aria-label="Filter category"
-              className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#333333] outline-none focus:border-[#333333]"
-            >
-              <option value="">All Categories</option>
-              <option value="men">Men</option>
-              <option value="women">Women</option>
-              <option value="kid">Kids</option>
-            </select>
-            <input
-              type="number"
-              min={0}
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
-              placeholder="Max price ₹"
-              aria-label="Maximum price in INR"
-              className="w-28 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#333333] outline-none focus:border-[#333333]"
-            />
-          </div>
-
-          {/* Messages */}
-          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-            {messages.map((msg) => {
-              const isUser = msg.role === 'user';
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col gap-2 ${
-                    isUser ? 'items-end' : 'items-start'
-                  }`}
-                >
-                  {/* Render product cards ONLY when sources has matches */}
-                  {!isUser && msg.sources && msg.sources.length > 0 && (
-                    <div className="flex w-full gap-2 overflow-x-auto pb-1">
-                      {msg.sources.map((src) => (
-                        <Link
-                          key={src.id}
-                          href={`/product/${src.id}`}
-                          onClick={() => setOpen(false)}
-                          className="flex w-36 shrink-0 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white transition hover:border-[#333333]"
-                        >
-                          <div className="relative h-24 w-full bg-neutral-100">
-                            <Image
-                              src={src.image}
-                              alt={src.name}
-                              fill
-                              sizes="144px"
-                              className="object-cover object-top"
-                            />
-                          </div>
-                          <div className="space-y-1 p-2">
-                            <p className="line-clamp-2 text-[11px] font-medium text-[#333333]">
-                              {src.name}
-                            </p>
-                            <p className="text-xs font-bold text-[#333333]">
-                              {formatINR(src.new_price)}
-                            </p>
-                            <StockBadge
-                              stock={src.stock}
-                              className="px-1.5 py-0 text-[10px]"
-                            />
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-
-                  {msg.error ? (
-                    <div className="max-w-[90%] rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-                      {msg.error}
-                    </div>
-                  ) : (
-                    <div
-                      className={`max-w-[90%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                        isUser
-                          ? 'bg-[#333333] text-white'
-                          : 'bg-neutral-100 text-[#333333]'
+              {/* Quick Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['men', 'women', 'kid'] as const).map((cat) => {
+                  const active = category === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategory(active ? '' : cat)}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide transition-colors ${
+                        active
+                          ? 'border-[#C9A227] bg-[#171717] text-[#F5F3EF] dark:bg-[#C9A227] dark:text-[#1E1E1E]'
+                          : 'border-[#E6E3DC] bg-[#F8F7F4] text-[#1E1E1E] hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]'
                       }`}
                     >
-                      {msg.text || (
-                        <span className="inline-flex items-center gap-1.5 text-xs text-neutral-500">
-                          <span className="h-2 w-2 animate-pulse rounded-full bg-[#c9a400]" />
-                          Searching catalog…
-                        </span>
-                      )}
-                      {msg.cached && (
-                        <span className="mt-1 block text-[10px] text-neutral-400">
-                          Instant cached answer
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            <div ref={endRef} />
-          </div>
+                      {cat === 'kid' ? 'Kids' : cat === 'men' ? 'Men' : 'Women'}
+                    </button>
+                  );
+                })}
+                {['1500', '2000', '3000'].map((budget) => {
+                  const active = maxPrice === budget;
+                  return (
+                    <button
+                      key={budget}
+                      type="button"
+                      onClick={() => setMaxPrice(active ? '' : budget)}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold tabular-nums transition-colors ${
+                        active
+                          ? 'border-[#C9A227] bg-[#171717] text-[#F5F3EF] dark:bg-[#C9A227] dark:text-[#1E1E1E]'
+                          : 'border-[#E6E3DC] bg-[#F8F7F4] text-[#1E1E1E] hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]'
+                      }`}
+                    >
+                      Under {formatINR(Number(budget))}
+                    </button>
+                  );
+                })}
+              </div>
 
-          {/* Composer */}
-          <form
-            onSubmit={handleSubmit}
-            className="flex items-center gap-2 border-t border-neutral-200 bg-white px-3 py-3"
-          >
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              maxLength={500}
-              disabled={streaming}
-              placeholder="Ask about jackets, prices, stock…"
-              aria-label="Chat message"
-              className="flex-1 rounded-full border border-neutral-300 bg-neutral-50 px-4 py-2 text-sm text-[#333333] outline-none focus:border-[#333333] focus:bg-white disabled:opacity-60"
-            />
-            {streaming ? (
-              <button
-                type="button"
-                onClick={handleStop}
-                aria-label="Stop generating"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-rose-600 text-white transition hover:bg-rose-700"
-              >
-                <Square className="h-4 w-4 fill-current" />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!input.trim()}
-                aria-label="Send message"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#FFD700] text-[#333333] transition hover:bg-[#e6c200] disabled:opacity-40"
-              >
-                <Send className="h-4 w-4" />
-              </button>
-            )}
-          </form>
-        </aside>
+              {/* Exact Category & Custom Max Price Controls */}
+              <div className="flex items-center gap-2">
+                <select
+                  value={category}
+                  onChange={(e) =>
+                    setCategory(e.target.value as ProductCategory | '')
+                  }
+                  aria-label="Filter category"
+                  className="rounded-lg border border-[#E6E3DC] bg-[#F8F7F4] px-2.5 py-1.5 text-xs font-medium text-[#1E1E1E] outline-none transition-colors focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:focus:border-[#D4B13E]"
+                >
+                  <option value="">All Categories</option>
+                  <option value="men">Men</option>
+                  <option value="women">Women</option>
+                  <option value="kid">Kids</option>
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(e.target.value)}
+                  placeholder="Max price ₹"
+                  aria-label="Maximum price in INR"
+                  className="w-32 rounded-lg border border-[#E6E3DC] bg-[#F8F7F4] px-2.5 py-1.5 text-xs text-[#1E1E1E] placeholder:text-[#74706A] tabular-nums outline-none transition-colors focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:placeholder:text-[#AAA69E] dark:focus:border-[#D4B13E]"
+                />
+              </div>
+            </div>
+
+            {/* Messages Thread */}
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
+              {messages.map((msg) => {
+                const isUser = msg.role === 'user';
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col gap-2.5 ${
+                      isUser ? 'items-end' : 'items-start'
+                    }`}
+                  >
+                    {msg.error ? (
+                      <div className="max-w-[92%] rounded-xl border border-[#B42318]/30 bg-[#B42318]/5 px-4 py-3 text-xs font-medium leading-relaxed text-[#B42318] dark:border-[#F87171]/35 dark:bg-[#F87171]/10 dark:text-[#FCA5A5]">
+                        {msg.error}
+                      </div>
+                    ) : (
+                      <div
+                        className={`max-w-[90%] whitespace-pre-wrap rounded-xl px-4 py-3 text-sm leading-relaxed ${
+                          isUser
+                            ? 'bg-[#1E1E1E] text-[#F8F7F4] dark:bg-[#F5F3EF] dark:text-[#171717]'
+                            : 'border border-[#E6E3DC] bg-white text-[#1E1E1E] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF]'
+                        }`}
+                      >
+                        {msg.text || (
+                          <span className="inline-flex items-center gap-2 text-xs text-[#74706A] dark:text-[#AAA69E]">
+                            <span className="h-2 w-2 animate-pulse rounded-full bg-[#C9A227]" />
+                            Searching catalog…
+                          </span>
+                        )}
+                        {msg.cached && (
+                          <span className="mt-1.5 block font-mono text-[10px] uppercase tracking-wider text-[#74706A] dark:text-[#AAA69E]">
+                            Instant cached answer
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Render product cards ONLY when sources has matches */}
+                    {!isUser && msg.sources && msg.sources.length > 0 && (
+                      <div className="flex w-full flex-col gap-2">
+                        {msg.sources.map((src) => (
+                          <Link
+                            key={src.id}
+                            href={`/product/${src.id}`}
+                            onClick={() => setOpen(false)}
+                            className="flex items-center gap-3 rounded-lg border border-[#E6E3DC] bg-white p-2.5 transition-colors hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:hover:border-[#D4B13E]"
+                          >
+                            <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-sm bg-[#EFECE6] dark:bg-[#2A2A2A]">
+                              <Image
+                                src={src.image}
+                                alt={src.name}
+                                fill
+                                sizes="64px"
+                                className="object-cover object-top"
+                              />
+                            </div>
+                            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="line-clamp-2 text-xs font-semibold leading-snug text-[#1E1E1E] dark:text-[#F5F3EF]">
+                                  {src.name}
+                                </p>
+                                <StockBadge
+                                  stock={src.stock}
+                                  className="shrink-0 text-[10px]"
+                                />
+                              </div>
+                              <p className="text-xs font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
+                                {formatINR(src.new_price)}
+                              </p>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <div ref={endRef} />
+            </div>
+
+            {/* Stop-Generating Pill & Composer */}
+            <div className="flex flex-col gap-2.5 border-t border-[#E6E3DC] bg-white px-4 py-3.5 dark:border-[#383838] dark:bg-[#222222]">
+              {streaming && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    aria-label="Stop generating"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-[#F8F7F4] px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-[#1E1E1E] transition-colors hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]"
+                  >
+                    <Square className="h-3 w-3 fill-[#C9A227] text-[#C9A227]" />
+                    Stop Generating
+                  </button>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  maxLength={500}
+                  disabled={streaming}
+                  placeholder="Ask for outfits, categories, or ₹ budget…"
+                  aria-label="Chat message"
+                  className="flex-1 rounded-lg border border-[#E6E3DC] bg-[#F8F7F4] px-3.5 py-2.5 text-sm text-[#1E1E1E] placeholder:text-[#74706A] outline-none transition-colors focus:border-[#C9A227] focus:ring-1 focus:ring-[#C9A227] disabled:opacity-60 dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:placeholder:text-[#AAA69E] dark:focus:border-[#D4B13E]"
+                />
+                {streaming ? (
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    aria-label="Stop generating"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#B42318]/40 bg-[#B42318] text-white transition-opacity hover:opacity-90"
+                  >
+                    <Square className="h-4 w-4 fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!input.trim()}
+                    aria-label="Send message"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#1E1E1E] text-[#F8F7F4] transition-opacity hover:opacity-90 disabled:opacity-35 dark:bg-[#F5F3EF] dark:text-[#171717]"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                )}
+              </form>
+            </div>
+          </aside>
+        </>
       )}
     </>
   );

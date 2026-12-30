@@ -47,50 +47,70 @@ export default function OrdersPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-12">
-        <div className="h-40 animate-pulse rounded-3xl bg-neutral-200" />
+      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-12">
+        <div className="h-56 animate-pulse rounded-xl border border-[#E6E3DC] bg-[#EFECE6] dark:border-[#383838] dark:bg-[#222222]" />
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-20 text-center">
-        <h1 className="text-2xl font-bold text-[#333333]">Your Orders</h1>
-        <p className="mt-2 text-sm text-neutral-500">
-          Login to view your CrownMode order history.
-        </p>
-        <Link
-          href="/login?next=/orders"
-          className="mt-6 inline-flex rounded-full bg-[#333333] px-7 py-3 text-sm font-semibold text-[#FFD700]"
-        >
-          Login
-        </Link>
+      <div className="mx-auto max-w-lg px-4 py-20 text-center sm:px-6">
+        <div className="rounded-xl border border-[#E6E3DC] bg-white px-6 py-12 dark:border-[#383838] dark:bg-[#222222]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
+            Account &bull; Orders
+          </p>
+          <h1 className="mt-3 font-display text-2xl font-semibold text-[#1E1E1E] sm:text-3xl dark:text-[#F5F3EF]">
+            Your Orders
+          </h1>
+          <p className="mt-2 text-sm text-[#74706A] dark:text-[#AAA69E]">
+            Login to view your CrownMode order history.
+          </p>
+          <Link
+            href="/login?next=/orders"
+            className="mt-6 inline-flex rounded-lg bg-[#1E1E1E] px-7 py-3 text-sm font-semibold tracking-wide text-[#F8F7F4] transition-opacity hover:opacity-90 dark:bg-[#F5F3EF] dark:text-[#171717]"
+          >
+            Login
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-      <h1 className="text-3xl font-extrabold tracking-tight text-[#333333]">
-        My Orders
-      </h1>
+    <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-12 lg:py-12">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E3DC] pb-6 dark:border-[#383838]">
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
+            Account &bull; Orders
+          </span>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1E1E1E] sm:text-4xl dark:text-[#F5F3EF]">
+            Your Orders
+          </h1>
+        </div>
+        <p className="text-sm text-[#74706A] tabular-nums dark:text-[#AAA69E]">
+          {orders.length} {orders.length === 1 ? 'order' : 'orders'}
+        </p>
+      </div>
 
       {error && (
-        <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700">
+        <div className="mt-6 rounded-xl border border-[#B42318]/30 bg-[#B42318]/5 px-5 py-4 text-sm text-[#B42318] dark:border-[#F87171]/35 dark:bg-[#F87171]/10 dark:text-[#FCA5A5]">
           {error}
         </div>
       )}
 
       {orders.length === 0 ? (
-        <div className="mt-8 rounded-3xl border border-neutral-200 bg-white p-14 text-center">
-          <Package className="mx-auto h-10 w-10 text-neutral-300" />
-          <h2 className="mt-4 text-lg font-bold text-[#333333]">
+        <div className="mt-8 rounded-xl border border-[#E6E3DC] bg-white px-6 py-16 text-center dark:border-[#383838] dark:bg-[#222222]">
+          <Package className="mx-auto h-10 w-10 text-[#74706A] dark:text-[#AAA69E]" />
+          <h2 className="mt-4 font-display text-2xl font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
             No orders yet
           </h2>
+          <p className="mt-2 text-sm text-[#74706A] dark:text-[#AAA69E]">
+            When you place an order, its status and snapshot will appear here.
+          </p>
           <Link
             href="/"
-            className="mt-6 inline-flex rounded-full bg-[#333333] px-6 py-2.5 text-sm font-semibold text-[#FFD700]"
+            className="mt-6 inline-flex rounded-lg bg-[#1E1E1E] px-6 py-3 text-sm font-semibold tracking-wide text-[#F8F7F4] transition-opacity hover:opacity-90 dark:bg-[#F5F3EF] dark:text-[#171717]"
           >
             Start Shopping
           </Link>
@@ -101,26 +121,27 @@ export default function OrdersPage() {
             <Link
               key={order._id}
               href={`/orders/${order._id}`}
-              className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-5 transition hover:border-[#333333] sm:flex-row sm:items-center sm:justify-between"
+              className="group flex flex-col gap-3 rounded-xl border border-[#E6E3DC] bg-white p-5 transition-colors hover:border-[#C9A227] sm:flex-row sm:items-center sm:justify-between sm:p-6 dark:border-[#383838] dark:bg-[#222222] dark:hover:border-[#D4B13E]"
             >
               <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-bold text-[#333333]">
-                    {order.orderNumber}
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono text-sm font-semibold tracking-wide text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
+                    #{order.orderNumber}
                   </span>
                   <OrderStatusBadge status={order.status} />
                 </div>
-                <p className="mt-1 text-xs text-neutral-500">
-                  {formatDateTime(order.createdAt)} · {order.items.length}{' '}
+                <p className="mt-1.5 text-xs text-[#74706A] dark:text-[#AAA69E]">
+                  Placed {formatDateTime(order.createdAt)} &bull;{' '}
+                  {order.items.length}{' '}
                   {order.items.length === 1 ? 'item' : 'items'}
                 </p>
               </div>
-              <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
-                <span className="text-base font-extrabold text-[#333333]">
+              <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end sm:gap-1">
+                <span className="font-display text-xl font-semibold text-[#1E1E1E] tabular-nums dark:text-[#F5F3EF]">
                   {formatINR(order.totalAmount)}
                 </span>
-                <span className="text-xs font-medium text-neutral-500 underline">
-                  View details
+                <span className="text-xs font-semibold tracking-wide text-[#1E1E1E] transition-colors group-hover:text-[#C9A227] dark:text-[#F5F3EF] dark:group-hover:text-[#D4B13E]">
+                  View Details &rarr;
                 </span>
               </div>
             </Link>

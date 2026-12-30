@@ -1,13 +1,60 @@
 @import "tailwindcss";
 
+/* Tailwind v4 class-based dark mode synced with inline head script + ThemeToggle */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-display: var(--font-playfair), "Playfair Display", Georgia, serif;
+  --font-headline: var(--font-playfair), "Playfair Display", Georgia, serif;
+  --font-sans: var(--font-raleway), "Raleway", ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-raleway), "Raleway", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-source-code-pro), "Source Code Pro", ui-monospace, monospace;
+
+  --color-accent: #c9a227;
+  --color-accent-dark: #d4b13e;
+  --color-stone-surface: #f8f7f4;
+  --color-stone-subtle: #efece6;
+  --color-stone-border: #e6e3dc;
+  --color-stone-muted: #74706a;
+  --color-ink: #1e1e1e;
+  --color-obsidian: #171717;
+  --color-obsidian-card: #222222;
+  --color-obsidian-subtle: #2a2a2a;
+  --color-obsidian-border: #383838;
+  --color-obsidian-text: #f5f3ef;
+  --color-obsidian-muted: #aaa69e;
+  --color-brand-success: #2d6a4f;
+  --color-brand-warning: #9a6700;
+  --color-brand-error: #b42318;
+}
+
 :root {
-  --brand-charcoal: #333333;
-  --brand-gold: #ffd700;
+  --cm-surface: #f8f7f4;
+  --cm-surface-card: #ffffff;
+  --cm-surface-subtle: #efece6;
+  --cm-border: #e6e3dc;
+  --cm-text: #1e1e1e;
+  --cm-text-muted: #74706a;
+  --cm-accent: #c9a227;
+}
+
+.dark {
+  --cm-surface: #171717;
+  --cm-surface-card: #222222;
+  --cm-surface-subtle: #2a2a2a;
+  --cm-border: #383838;
+  --cm-text: #f5f3ef;
+  --cm-text-muted: #aaa69e;
+  --cm-accent: #d4b13e;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background-color: #fafafa;
-  color: #333333;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--cm-surface);
+  color: var(--cm-text);
+  font-family: var(--font-raleway), "Raleway", ui-sans-serif, system-ui, sans-serif;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
 }

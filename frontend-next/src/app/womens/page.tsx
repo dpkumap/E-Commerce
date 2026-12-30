@@ -12,9 +12,11 @@ export default async function WomensPage() {
 
   return (
     <CategoryCatalog
+      eyebrow="CROWNMODE / WOMEN"
       title="Women's Collection"
-      subtitle="Effortless silhouettes and seasonal favorites for women."
-      bannerSrc="/images/banner_women.png"
+      subtitle="Effortless silhouettes and seasonal favorites crafted for women."
+      descriptor="Women's Apparel & Seasonal Edits"
+      bannerSrc="/images/category_women.jpg"
       initialProducts={data}
       unavailable={unavailable}
     />
