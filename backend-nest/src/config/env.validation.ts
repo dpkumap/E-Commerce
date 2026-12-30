@@ -56,4 +56,7 @@ export const envValidationSchema = Joi.object({
   RAZORPAY_KEY_SECRET: Joi.string().allow('').optional(),
   RAZORPAY_WEBHOOK_SECRET: Joi.string().allow('').optional(),
   ORDER_RESERVATION_TTL_MIN: Joi.number().integer().min(1).max(1440).default(15),
+
+  // Google Sign-In (optional at boot; POST /api/auth/google returns 503 if unset)
+  GOOGLE_CLIENT_ID: Joi.string().allow('').optional(),
 });

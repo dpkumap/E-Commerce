@@ -76,6 +76,7 @@ Use **Upstash Redis** (`rediss://...`, TLS enabled automatically by `ioredis`) o
 | `RAZORPAY_KEY_SECRET` | Checkout | — |
 | `RAZORPAY_WEBHOOK_SECRET` | Webhooks | — |
 | `ORDER_RESERVATION_TTL_MIN` | Optional | `15` |
+| `GOOGLE_CLIENT_ID` | Google Sign-In | OAuth 2.0 Web Client ID (optional at boot; `/api/auth/google` returns `503` if unset) |
 
 ---
 
@@ -88,14 +89,15 @@ Use **Upstash Redis** (`rediss://...`, TLS enabled automatically by `ioredis`) o
 - **Environment Variables:**
   - `NEXT_PUBLIC_API_URL=https://<backend-host>` (no trailing slash, no `/api`)
   - `NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_...` *(optional fallback; backend also returns `keyId`)*
+  - `NEXT_PUBLIC_GOOGLE_CLIENT_ID=...` *(optional; must match `GOOGLE_CLIENT_ID` on `backend-nest`)*
 
 ### Option B — Render Web Service (Docker or Node 22)
 - **Root Directory:** `frontend-next`
 - **Build Command:** `npm ci && npm run build`
 - **Start Command:** `npm run start`
-- **Environment Variables:** `NODE_VERSION=22`, `NEXT_PUBLIC_API_URL=https://<backend-host>`, optional `NEXT_PUBLIC_RAZORPAY_KEY_ID`
+- **Environment Variables:** `NODE_VERSION=22`, `NEXT_PUBLIC_API_URL=https://<backend-host>`, optional `NEXT_PUBLIC_RAZORPAY_KEY_ID`, optional `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
 
-*(If building via `frontend-next/Dockerfile`, pass `--build-arg NEXT_PUBLIC_API_URL=https://<backend-host>` at build time because `NEXT_PUBLIC_*` vars are baked into the client bundle.)*
+*(If building via `frontend-next/Dockerfile`, pass `--build-arg NEXT_PUBLIC_API_URL=https://<backend-host>` and `--build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=<client-id>` at build time because `NEXT_PUBLIC_*` vars are baked into the client bundle.)*
 
 ---
 
@@ -115,7 +117,20 @@ Use **Upstash Redis** (`rediss://...`, TLS enabled automatically by `ioredis`) o
 
 ---
 
-## 6. Razorpay Webhook Registration
+## 6. Google Auth Platform Setup (Google Sign-In)
+
+1. In **Google Cloud Console → Google Auth Platform → Clients**, create/open an **OAuth 2.0 Web Application** client.
+2. Add your **Authorized JavaScript origins** (no trailing slashes):
+   - `http://localhost:3000` (local dev)
+   - `https://<your-storefront-domain>` (production Vercel / Render URL)
+3. Copy the same Web Client ID into:
+   - `GOOGLE_CLIENT_ID` on `backend-nest`
+   - `NEXT_PUBLIC_GOOGLE_CLIENT_ID` on `frontend-next`
+4. No client secret is needed for Google Identity Services ID-token verification (`POST /api/auth/google`). Admin accounts (`role: 'admin'`) are explicitly blocked from Google Sign-In and must use email/password.
+
+---
+
+## 7. Razorpay Webhook Registration
 
 In **Razorpay Dashboard → Settings → Webhooks → Add New Webhook**:
 - **Webhook URL:** `https://<backend-host>/api/payments/webhook`
@@ -127,7 +142,7 @@ In **Razorpay Dashboard → Settings → Webhooks → Add New Webhook**:
 
 ---
 
-## 7. Safe Side-by-Side Cutover Sequence
+## 8. Safe Side-by-Side Cutover Sequence
 
 1. Deploy `backend-nest` to a **new** Render URL (keep legacy `backend/` running).
 2. Verify `GET https://<new-backend>/api/health` returns `status: "ok"`, `database: "connected"`, `redis: "connected"`.
@@ -142,7 +157,7 @@ In **Razorpay Dashboard → Settings → Webhooks → Add New Webhook**:
 
 ---
 
-## 8. Pre-Retirement Checklist (before deleting legacy `backend/` & `frontend/`)
+## 9. Pre-Retirement Checklist (before deleting legacy `backend/` & `frontend/`)
 
 - [ ] Create a git tag preserving the legacy state (e.g., `git tag legacy-mern-final && git push origin legacy-mern-final`).
 - [ ] Confirm zero traffic hits legacy `crownmode-be.onrender.com` / `crownmode-fe.onrender.com`.

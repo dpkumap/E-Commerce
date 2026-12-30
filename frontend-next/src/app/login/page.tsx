@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useState, type FormEvent } from 'react';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
 
@@ -14,13 +15,37 @@ function LoginFormInner() {
       ? nextPath
       : '/';
 
-  const { login, signup } = useAuth();
+  const { login, loginWithGoogle, signup } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleGoogleCredential = useCallback(
+    async (credential: string) => {
+      setSubmitting(true);
+      setError(null);
+      try {
+        await loginWithGoogle(credential);
+        router.push(safeNext);
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'Google Sign-In failed. Please try again.',
+        );
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [loginWithGoogle, router, safeNext],
+  );
+
+  const handleGoogleError = useCallback((message: string) => {
+    setError(message);
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -125,6 +150,13 @@ function LoginFormInner() {
                 : 'Sign Up'}
           </button>
         </form>
+
+        <GoogleSignInButton
+          mode={mode}
+          disabled={submitting}
+          onCredential={(credential) => void handleGoogleCredential(credential)}
+          onError={handleGoogleError}
+        />
 
         <p className="mt-6 text-center text-xs text-neutral-600">
           {mode === 'login' ? (
