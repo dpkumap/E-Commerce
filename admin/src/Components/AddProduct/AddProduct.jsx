@@ -1,200 +1,263 @@
-import React from 'react'
-import './AddProduct.css'
-import upload_area from '../../assets/upload_area.svg'
-import { useState } from 'react'
+import { useState } from 'react';
+import uploadArea from '../../assets/upload_area.svg';
+import { createProduct, uploadProductImage } from '../../lib/api';
+import { parseTagsInput, validateProductImageFile } from '../../lib/format';
+import './AddProduct.css';
 
-const AddProduct=()=>{
+const INITIAL_FORM = {
+  name: '',
+  category: 'women',
+  old_price: '',
+  new_price: '',
+  stock: '10',
+  available: true,
+  description: '',
+  tags: '',
+};
 
-    //state variables 
-    const [productDetails,setProductDetails]=useState({
-        name:"",
-        image:"",
-        category:"women",
-        new_price:"",
-        old_price:""
-    })
-    const [image,setImage]=useState(false);
+const AddProduct = () => {
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [imageFile, setImageFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
+  const handleChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setForm((prev) => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value,
+    }));
+  };
 
-    const changeHandler =(e)=>{
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationErr = validateProductImageFile(file);
+    if (validationErr) {
+      setError(validationErr);
+      e.target.value = '';
+      return;
+    }
+    setError('');
+    setImageFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+  };
 
-        setProductDetails({...productDetails,[e.target.name]:e.target.value})
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+
+    const imageErr = validateProductImageFile(imageFile);
+    if (imageErr) {
+      setError(imageErr);
+      return;
     }
 
-    // const Add_Product = async ()=>{
+    const oldPrice = Number(form.old_price);
+    const newPrice = Number(form.new_price);
+    const stock = Number(form.stock);
 
-    //     // console.log(productDetails);
-    //     let responseData;
-    //     let product=productDetails;
-
-    //     let formData=new FormData();
-    //     formData.append('product',image);
-
-    //     //sending formdata to API
-
-    //     await fetch('http://localhost:4000/upload',{
-    //         method:'POST',
-    //         headers:{
-    //             Accept:'application/json',
-    //         },
-    //         body:formData,
-
-
-    //     }).then((resp)=>resp.json()).then((data)=>{responseData=data})
-
-    //     if(responseData.succes){
-
-    //         product.image=responseData.image_url;
-    //         console.log(product)
-    //     }else{
-
-    //         console.log("nothing")
-    //     }
-    // }
-    // const Add_Product = async () => {
-    //     try {
-    //         let formData = new FormData();
-    //         formData.append('product', image);
-    
-    //         const response = await fetch('https://crownmode-be.onrender.com/upload', {
-    //             method: 'POST',
-    //             body: formData,
-    //         });
-    
-    //         if (!response) {
-    //             throw new Error('Failed to upload image');
-    //         }
-    
-    //         const responseData = await response.json();
-    
-    //         if (responseData) {
-    //             const updatedProductDetails = { ...productDetails, image: responseData.secure_url };
-    //             setProductDetails(updatedProductDetails);
-    //             // console.log(updatedProductDetails);
-    //             await fetch('https://crownmode-be.onrender.com/addproduct',{
-    //                 method:"POST",
-    //                 headers:{
-    //                     Accept:"application/json",
-    //                    "Content-Type":"application/json",
-    //                 },
-    //                 body:JSON.stringify(updatedProductDetails),
-    //             }).then((resp)=>resp.json()).then((data)=>{
-    //                  data.success?alert("Product Added"):alert("Failed")
-    //             })
-    //         } 
-    //     } catch (error) {
-    //         console.error('Error occurred during image upload:', error);
-    //     }
-    // };
-    const Add_Product = async () => {
-        try {
-            // Ensure image exists before uploading
-            if (!image) {
-                alert('Please select an image before submitting.');
-                return;
-            }
-    
-            // Create FormData and append the image file
-            let formData = new FormData();
-            formData.append('product', image);
-    
-            // Upload image to the backend
-            const imageUploadResponse = await fetch('https://crownmode-be.onrender.com/upload', {
-                method: 'POST',
-                body: formData,
-            });
-    
-            // Check if the image upload failed
-            if (!imageUploadResponse.ok) {
-                throw new Error('Failed to upload image');
-            }
-    
-            // Parse the JSON response from image upload
-            const imageData = await imageUploadResponse.json();
-    
-            if (imageData && imageData.secure_url) {
-                // Update product details with the image URL returned from Cloudinary
-                const updatedProductDetails = { ...productDetails, image: imageData.secure_url };
-    
-                // Send product details to backend
-                const productResponse = await fetch('https://crownmode-be.onrender.com/addproduct', {
-                    method: 'POST',
-                    headers: {
-                        Accept: 'application/json',
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(updatedProductDetails),
-                });
-    
-                // Check if the product addition failed
-                if (!productResponse.ok) {
-                    throw new Error('Failed to add product');
-                }
-    
-                // Parse the JSON response from product addition
-                const productData = await productResponse.json();
-    
-                // Show a success or failure message based on the server response
-                if (productData.success) {
-                    alert('Product Added Successfully');
-                } else {
-                    alert('Failed to Add Product');
-                }
-            } else {
-                throw new Error('Invalid image data returned from server');
-            }
-        } catch (error) {
-            console.error('Error occurred during product addition:', error);
-            alert('An error occurred. Please try again.');
-        }
-    };
-    
-    
-    //creating function to connect 
-
-    const imageHandler=(e)=>{
-
-        setImage(e.target.files[0]);
-
-        
+    if (!Number.isFinite(oldPrice) || oldPrice < 0) {
+      setError('MRP (old price) must be a non-negative number.');
+      return;
+    }
+    if (!Number.isFinite(newPrice) || newPrice < 0) {
+      setError('Offer price (new price) must be a non-negative number.');
+      return;
+    }
+    if (!Number.isInteger(stock) || stock < 0) {
+      setError('Stock must be a non-negative whole number.');
+      return;
     }
 
-    return (
+    setSubmitting(true);
+    try {
+      const imageUrl = await uploadProductImage(imageFile);
 
-        <div className="add-product">
-            <div className="addproduct-itemfield">
-                <p>Product Tittle</p>
-                <input value={productDetails.name} onChange={changeHandler} type="text" name="name" placeholder='Type here' />
-            </div>
-            <div className="addproduct-price">
-            <div className="addproduct-itemfield">
-                    <p>Price</p>
-                    <input value={productDetails.old_price} onChange={changeHandler} type="text" name="old_price" placeholder='Type here' />
+      const payload = {
+        name: form.name.trim(),
+        image: imageUrl,
+        category: form.category,
+        old_price: oldPrice,
+        new_price: newPrice,
+        stock,
+        available: Boolean(form.available),
+        tags: parseTagsInput(form.tags),
+        ...(form.description.trim()
+          ? { description: form.description.trim() }
+          : {}),
+      };
 
-                </div>
-           
-                <div className="addproduct-itemfield">
-                    <p>Offer Price</p>
-                    <input value={productDetails.new_price} onChange={changeHandler} type="text" name="new_price" placeholder='Type here' />
-                </div>
-            </div>
-            <div className="addproduct-itemfield">
-                <p>Product Category</p>
-                <select value={productDetails.category} onChange={changeHandler} name="category" className='add-product-selector'>
-                    <option value="women">Women</option>
-                    <option value="men">Men</option>
-                    <option value="kid">Kid</option>
-                </select>
-            </div>
-            <div className="addproduct-itemfield">
-               <label htmlFor="file-input">
-                    <img src={image?URL.createObjectURL(image):upload_area} className='addproduct-thumnail-img' alt="uploadicon" />
-                </label> 
-                <input onChange={imageHandler} type="file" name="image" id="file-input" hidden/>
-            </div>
-            <button onClick={()=>{Add_Product()}} className='addproduct-btn'>ADD</button>
+      const created = await createProduct(payload);
+      setSuccess(`Product #${created.id} ("${created.name}") added successfully.`);
+      setForm(INITIAL_FORM);
+      setImageFile(null);
+      setPreviewUrl('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add product.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form className="add-product" onSubmit={handleSubmit}>
+      <h1>Add Product</h1>
+
+      {error && <div className="alert alert-error">{error}</div>}
+      {success && <div className="alert alert-success">{success}</div>}
+
+      <div className="addproduct-itemfield">
+        <label htmlFor="add-name">Product Title *</label>
+        <input
+          id="add-name"
+          name="name"
+          type="text"
+          required
+          minLength={2}
+          maxLength={160}
+          value={form.name}
+          onChange={handleChange}
+          placeholder="e.g. Men Olive Slim Fit Bomber Jacket"
+        />
+      </div>
+
+      <div className="addproduct-grid-3">
+        <div className="addproduct-itemfield">
+          <label htmlFor="add-old-price">MRP / Old Price (₹) *</label>
+          <input
+            id="add-old-price"
+            name="old_price"
+            type="number"
+            min="0"
+            step="1"
+            required
+            value={form.old_price}
+            onChange={handleChange}
+            placeholder="2499"
+          />
         </div>
-    )
-}
 
-export default AddProduct
+        <div className="addproduct-itemfield">
+          <label htmlFor="add-new-price">Offer Price (₹) *</label>
+          <input
+            id="add-new-price"
+            name="new_price"
+            type="number"
+            min="0"
+            step="1"
+            required
+            value={form.new_price}
+            onChange={handleChange}
+            placeholder="1499"
+          />
+        </div>
+
+        <div className="addproduct-itemfield">
+          <label htmlFor="add-stock">Stock *</label>
+          <input
+            id="add-stock"
+            name="stock"
+            type="number"
+            min="0"
+            step="1"
+            required
+            value={form.stock}
+            onChange={handleChange}
+            placeholder="10"
+          />
+        </div>
+      </div>
+
+      <div className="addproduct-grid-2">
+        <div className="addproduct-itemfield">
+          <label htmlFor="add-category">Category *</label>
+          <select
+            id="add-category"
+            name="category"
+            value={form.category}
+            onChange={handleChange}
+            className="add-product-selector"
+          >
+            <option value="women">Women</option>
+            <option value="men">Men</option>
+            <option value="kid">Kid</option>
+          </select>
+        </div>
+
+        <div className="addproduct-itemfield">
+          <label htmlFor="add-tags">Tags (comma-separated)</label>
+          <input
+            id="add-tags"
+            name="tags"
+            type="text"
+            value={form.tags}
+            onChange={handleChange}
+            placeholder="jacket, winter, casual"
+          />
+        </div>
+      </div>
+
+      <div className="addproduct-itemfield">
+        <label htmlFor="add-description">Description</label>
+        <textarea
+          id="add-description"
+          name="description"
+          maxLength={2000}
+          value={form.description}
+          onChange={handleChange}
+          placeholder="Concise factual description used on the storefront and AI search embeddings"
+        />
+      </div>
+
+      <label className="addproduct-checkbox">
+        <input
+          type="checkbox"
+          name="available"
+          checked={form.available}
+          onChange={handleChange}
+        />
+        Available for sale (visible in search &amp; AI recommendations)
+      </label>
+
+      <div className="addproduct-itemfield">
+        <span>Product Image *</span>
+        <label htmlFor="add-file-input" className="addproduct-upload-box">
+          <img
+            src={previewUrl || uploadArea}
+            className="addproduct-thumnail-img"
+            alt="Product preview"
+          />
+          <span className="addproduct-upload-hint">
+            {imageFile
+              ? imageFile.name
+              : 'Click to upload JPEG, PNG, or WebP (max 5 MB)'}
+          </span>
+        </label>
+        <input
+          id="add-file-input"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={handleImageChange}
+          hidden
+        />
+      </div>
+
+      <div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="btn btn-primary"
+          style={{ padding: '12px 28px', fontSize: '14px' }}
+        >
+          {submitting ? 'Uploading & Saving…' : 'Add Product'}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+export default AddProduct;

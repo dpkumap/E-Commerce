@@ -1,0 +1,149 @@
+export type ProductCategory = 'men' | 'women' | 'kid';
+
+export interface Product {
+  _id?: string;
+  id: number;
+  name: string;
+  image: string;
+  category: ProductCategory;
+  new_price: number;
+  old_price: number;
+  date?: string;
+  available: boolean;
+  description?: string;
+  tags?: string[];
+  stock: number;
+  score?: number | null;
+}
+
+export interface SemanticSearchResponse {
+  query: string;
+  count: number;
+  results: Product[];
+}
+
+export type UserRole = 'user' | 'admin';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  token: string;
+  user: AuthUser;
+}
+
+export interface ProfileResponse {
+  success: boolean;
+  user: AuthUser;
+}
+
+export interface CartResponse {
+  success: boolean;
+  cartItems: Record<string, number>;
+}
+
+export interface ShippingAddress {
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country?: string;
+}
+
+export interface OrderItemSnapshot {
+  productId: number;
+  name: string;
+  image: string;
+  category: ProductCategory;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export type OrderStatus =
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+  | 'refunded';
+
+export type OrderStockState = 'reserved' | 'deducted' | 'released';
+
+export interface Order {
+  _id: string;
+  orderNumber: string;
+  userId: string;
+  items: OrderItemSnapshot[];
+  currency: string;
+  subtotal: number;
+  totalAmount: number;
+  amountInPaise: number;
+  shippingAddress: ShippingAddress;
+  status: OrderStatus;
+  stockState: OrderStockState;
+  paymentProvider: string;
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  paidAt?: string;
+  failureReason?: string;
+  expiresAt: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CheckoutPaymentPayload {
+  provider: string;
+  keyId: string | null;
+  orderId: string;
+  amount: number;
+  currency: string;
+}
+
+export interface CheckoutResponse {
+  order: Order;
+  payment: CheckoutPaymentPayload | null;
+}
+
+export interface VerifyPaymentResponse {
+  success: boolean;
+  order: Order;
+}
+
+export interface OrdersListResponse {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  orders: Order[];
+}
+
+export interface ChatHistoryTurn {
+  role: 'user' | 'model';
+  text: string;
+}
+
+export interface ChatSourceSummary {
+  id: number;
+  name: string;
+  image: string;
+  category: string;
+  new_price: number;
+  old_price: number;
+  stock: number;
+  score: number | null;
+}
+
+export interface ChatDoneEvent {
+  cached: boolean;
+  model: string;
+  productCount: number;
+}

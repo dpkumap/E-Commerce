@@ -1,0 +1,456 @@
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, PipelineStage } from 'mongoose';
+import { EmbeddingsService } from '../embeddings/embeddings.service';
+import {
+  buildProductEmbeddingText,
+  ProductEmbeddingInput,
+} from '../embeddings/product-embedding-text';
+import { RedisService } from '../redis/redis.service';
+import { CreateProductDto } from './dto/create-product.dto';
+import { QueryProductsDto } from './dto/query-products.dto';
+import { SemanticSearchDto } from './dto/semantic-search.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
+import { deduplicateProductsByName } from './product-dedup';
+import { parseSearchQuery } from './search-query-parser';
+import { Counter, CounterDocument } from './schemas/counter.schema';
+import { Product, ProductDocument } from './schemas/product.schema';
+
+export interface SemanticSearchResultItem {
+  _id: unknown;
+  id: number;
+  name: string;
+  image: string;
+  category: string;
+  new_price: number;
+  old_price: number;
+  date?: Date;
+  available: boolean;
+  description?: string;
+  tags?: string[];
+  stock?: number;
+  score?: number | null;
+}
+
+const PRODUCT_COUNTER_ID = 'productId';
+const SEARCHABLE_FIELDS: ReadonlyArray<keyof UpdateProductDto> = [
+  'name',
+  'category',
+  'new_price',
+  'description',
+  'tags',
+];
+
+@Injectable()
+export class ProductsService implements OnModuleInit {
+  private readonly logger = new Logger(ProductsService.name);
+  private readonly vectorIndexName: string;
+  private readonly searchScoreDrop: number;
+  private readonly searchMinScore: number;
+
+  constructor(
+    @InjectModel(Product.name)
+    private readonly productModel: Model<ProductDocument>,
+    @InjectModel(Counter.name)
+    private readonly counterModel: Model<CounterDocument>,
+    private readonly embeddingsService: EmbeddingsService,
+    private readonly configService: ConfigService,
+    private readonly redisService: RedisService,
+  ) {
+    this.vectorIndexName = this.configService.get<string>(
+      'ATLAS_VECTOR_INDEX_NAME',
+      'product_vector_index',
+    );
+    this.searchScoreDrop = this.configService.get<number>(
+      'SEARCH_SCORE_DROP',
+      0.025,
+    );
+    this.searchMinScore = this.configService.get<number>(
+      'SEARCH_MIN_SCORE',
+      0.8,
+    );
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.seedProductCounter();
+  }
+
+  // Idempotent seed: uses $max so an existing higher seq is never overwritten.
+  private async seedProductCounter(): Promise<void> {
+    const highest = await this.productModel
+      .findOne({})
+      .sort({ id: -1 })
+      .select('id')
+      .lean();
+
+    const maxId = highest?.id ?? 0;
+
+    await this.counterModel.findOneAndUpdate(
+      { _id: PRODUCT_COUNTER_ID },
+      { $max: { seq: maxId } },
+      { upsert: true, new: true },
+    );
+
+    this.logger.log(`Product ID counter ensured at >= ${maxId}`);
+  }
+
+  private async getNextProductId(): Promise<number> {
+    const counter = await this.counterModel.findOneAndUpdate(
+      { _id: PRODUCT_COUNTER_ID },
+      { $inc: { seq: 1 } },
+      { upsert: true, new: true },
+    );
+    return counter.seq;
+  }
+
+  private async tryGenerateProductEmbedding(
+    productId: number,
+    input: ProductEmbeddingInput,
+    context: 'create' | 'update',
+  ): Promise<number[] | undefined> {
+    if (!this.embeddingsService.isConfigured()) {
+      this.logger.warn(
+        `Skipping embedding generation on product ${context} (id=${productId}): GEMINI_API_KEY is not configured.`,
+      );
+      return undefined;
+    }
+
+    try {
+      const text = buildProductEmbeddingText(input);
+      return await this.embeddingsService.embedText(text, 'document', {
+        title: input.name,
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.warn(
+        `Failed to refresh embedding on product ${context} (id=${productId}); product write will still proceed. Reason: ${detail}`,
+      );
+      return undefined;
+    }
+  }
+
+  async findAll(query: QueryProductsDto) {
+    const filter = query.category ? { category: query.category } : {};
+    return this.productModel.find(filter).sort({ date: -1 }).lean();
+  }
+
+  async findNewCollections() {
+    return this.productModel
+      .find({ available: true })
+      .sort({ date: -1 })
+      .limit(8)
+      .lean();
+  }
+
+  async findPopularInMen() {
+    return this.productModel
+      .find({ category: 'men', available: true })
+      .sort({ date: -1 })
+      .limit(4)
+      .lean();
+  }
+
+  async semanticSearch(
+    dto: SemanticSearchDto,
+    options: { applyScoreFilter?: boolean; extractFilters?: boolean } = {},
+  ) {
+    const applyScoreFilter = options.applyScoreFilter ?? true;
+    const extractFilters = options.extractFilters ?? true;
+
+    if (
+      dto.minPrice !== undefined &&
+      dto.maxPrice !== undefined &&
+      dto.minPrice > dto.maxPrice
+    ) {
+      throw new BadRequestException(
+        'minPrice cannot be greater than maxPrice.',
+      );
+    }
+
+    const parsed = extractFilters
+      ? parseSearchQuery(dto.q)
+      : { cleanedQuery: dto.q.trim() };
+
+    // Explicit query params always take precedence over natural-language extracted filters.
+    const effectiveCategory = dto.category ?? parsed.category;
+    let effectiveMinPrice = dto.minPrice ?? parsed.minPrice;
+    let effectiveMaxPrice = dto.maxPrice ?? parsed.maxPrice;
+
+    // Guard against an explicit bound contradicting an extracted bound (e.g. explicit maxPrice < extracted minPrice).
+    if (
+      effectiveMinPrice !== undefined &&
+      effectiveMaxPrice !== undefined &&
+      effectiveMinPrice > effectiveMaxPrice
+    ) {
+      if (dto.minPrice !== undefined) {
+        effectiveMaxPrice = dto.maxPrice;
+      } else {
+        effectiveMinPrice = dto.minPrice;
+      }
+    }
+
+    const appliedFilters: {
+      category?: string;
+      minPrice?: number;
+      maxPrice?: number;
+    } = {};
+    if (effectiveCategory) appliedFilters.category = effectiveCategory;
+    if (effectiveMinPrice !== undefined) {
+      appliedFilters.minPrice = effectiveMinPrice;
+    }
+    if (effectiveMaxPrice !== undefined) {
+      appliedFilters.maxPrice = effectiveMaxPrice;
+    }
+
+    const limit = dto.limit ?? 8;
+    const fetchLimit = Math.min(Math.max(limit * 3, 18), 50);
+    const numCandidates = Math.max(fetchLimit * 5, 50);
+    const queryVector = await this.embeddingsService.embedText(
+      parsed.cleanedQuery,
+      'query',
+    );
+
+    const vectorFilter: Record<string, unknown> = { available: true };
+    if (dto.inStockOnly === true) {
+      vectorFilter.stock = { $gt: 0 };
+    }
+    if (effectiveCategory) {
+      vectorFilter.category = effectiveCategory;
+    }
+    if (effectiveMinPrice !== undefined || effectiveMaxPrice !== undefined) {
+      const priceFilter: Record<string, number> = {};
+      if (effectiveMinPrice !== undefined) {
+        priceFilter.$gte = effectiveMinPrice;
+      }
+      if (effectiveMaxPrice !== undefined) {
+        priceFilter.$lte = effectiveMaxPrice;
+      }
+      vectorFilter.new_price = priceFilter;
+    }
+
+    const pipeline: PipelineStage[] = [
+      {
+        $vectorSearch: {
+          index: this.vectorIndexName,
+          path: 'embedding',
+          queryVector,
+          numCandidates,
+          limit: fetchLimit,
+          filter: vectorFilter,
+        },
+      },
+      {
+        // Inclusion projection matches standard product endpoints (_id included)
+        // and guarantees `embedding` is never returned.
+        $project: {
+          _id: 1,
+          id: 1,
+          name: 1,
+          image: 1,
+          category: 1,
+          new_price: 1,
+          old_price: 1,
+          date: 1,
+          available: 1,
+          description: 1,
+          tags: 1,
+          stock: 1,
+          score: { $meta: 'vectorSearchScore' },
+        },
+      },
+    ];
+
+    try {
+      const rawResults =
+        await this.productModel.aggregate<SemanticSearchResultItem>(pipeline);
+
+      let results = deduplicateProductsByName(rawResults);
+
+      if (applyScoreFilter && results.length > 0) {
+        const topScore =
+          typeof results[0].score === 'number' ? results[0].score : 0;
+
+        if (this.searchMinScore > 0 && topScore < this.searchMinScore) {
+          results = [];
+        } else {
+          const relativeFloor =
+            this.searchScoreDrop > 0 ? topScore - this.searchScoreDrop : 0;
+          const cutoff = Math.max(this.searchMinScore, relativeFloor);
+          if (cutoff > 0) {
+            results = results.filter(
+              (item) => typeof item.score === 'number' && item.score >= cutoff,
+            );
+          }
+        }
+      }
+
+      const finalResults = results.slice(0, limit);
+
+      return {
+        query: dto.q,
+        count: finalResults.length,
+        appliedFilters,
+        results: finalResults,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? Number((error as { code?: unknown }).code)
+          : undefined;
+
+      this.logger.error(
+        `Atlas $vectorSearch failed (index=${this.vectorIndexName}, code=${code ?? 'n/a'}): ${message}`,
+      );
+
+      const lowerMsg = message.toLowerCase();
+      if (
+        code === 291 ||
+        code === 40324 ||
+        lowerMsg.includes('index') ||
+        lowerMsg.includes('vectorsearch') ||
+        lowerMsg.includes('dimension') ||
+        lowerMsg.includes('atlas')
+      ) {
+        throw new ServiceUnavailableException(
+          `Vector search index "${this.vectorIndexName}" is unavailable or misconfigured. Ensure it exists on collection "products", is Active, matches numDimensions=${this.embeddingsService.getDimensions()}, and includes filter mappings for "available", "category", "new_price", and "stock".`,
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  async findByNumericId(id: number) {
+    const product = await this.productModel.findOne({ id }).lean();
+    if (!product) {
+      throw new NotFoundException(`Product with id ${id} not found`);
+    }
+    return product;
+  }
+
+  async create(dto: CreateProductDto) {
+    const id = await this.getNextProductId();
+    const name = dto.name.trim();
+    const image = dto.image.trim();
+    const description = dto.description?.trim();
+    const tags = dto.tags?.map((tag) => tag.trim()).filter(Boolean) ?? [];
+
+    const embedding = await this.tryGenerateProductEmbedding(
+      id,
+      {
+        name,
+        category: dto.category,
+        new_price: dto.new_price,
+        description,
+        tags,
+      },
+      'create',
+    );
+
+    const product = await this.productModel.create({
+      id,
+      name,
+      image,
+      category: dto.category,
+      new_price: dto.new_price,
+      old_price: dto.old_price,
+      available: dto.available ?? true,
+      description,
+      tags,
+      stock: dto.stock ?? 10,
+      ...(embedding ? { embedding } : {}),
+    });
+
+    const obj = product.toObject();
+    delete obj.embedding;
+    await this.redisService.bumpCatalogVersion();
+    return obj;
+  }
+
+  async update(id: number, dto: UpdateProductDto) {
+    if (Object.keys(dto).length === 0) {
+      throw new BadRequestException('No update fields provided');
+    }
+
+    const existing = await this.productModel.findOne({ id }).lean();
+    if (!existing) {
+      throw new NotFoundException(`Product with id ${id} not found`);
+    }
+
+    const updatePayload: Record<string, unknown> = { ...dto };
+    if (typeof dto.name === 'string') {
+      updatePayload.name = dto.name.trim();
+    }
+    if (typeof dto.description === 'string') {
+      updatePayload.description = dto.description.trim();
+    }
+    if (Array.isArray(dto.tags)) {
+      updatePayload.tags = dto.tags.map((tag) => tag.trim()).filter(Boolean);
+    }
+
+    const shouldRefreshEmbedding = SEARCHABLE_FIELDS.some(
+      (field) => dto[field] !== undefined,
+    );
+
+    if (shouldRefreshEmbedding) {
+      const mergedInput: ProductEmbeddingInput = {
+        name: (updatePayload.name as string | undefined) ?? existing.name,
+        category:
+          (updatePayload.category as ProductEmbeddingInput['category']) ??
+          existing.category,
+        new_price:
+          (updatePayload.new_price as number | undefined) ?? existing.new_price,
+        description:
+          (updatePayload.description as string | undefined) ??
+          existing.description,
+        tags: (updatePayload.tags as string[] | undefined) ?? existing.tags,
+      };
+
+      const embedding = await this.tryGenerateProductEmbedding(
+        id,
+        mergedInput,
+        'update',
+      );
+      if (embedding) {
+        updatePayload.embedding = embedding;
+      }
+    }
+
+    const updated = await this.productModel
+      .findOneAndUpdate(
+        { id },
+        { $set: updatePayload },
+        { new: true, runValidators: true },
+      )
+      .lean();
+
+    if (!updated) {
+      throw new NotFoundException(`Product with id ${id} not found`);
+    }
+
+    await this.redisService.bumpCatalogVersion();
+    return updated;
+  }
+
+  async remove(id: number) {
+    const deleted = await this.productModel.findOneAndDelete({ id }).lean();
+    if (!deleted) {
+      throw new NotFoundException(`Product with id ${id} not found`);
+    }
+    await this.redisService.bumpCatalogVersion();
+    return {
+      success: true,
+      id: deleted.id,
+      name: deleted.name,
+    };
+  }
+}

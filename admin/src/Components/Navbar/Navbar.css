@@ -1,40 +1,60 @@
-.navbar{
-
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 7px 50px;
-    box-shadow: 0 1px 3px -2px #000;
-    margin-bottom:1px;
-    background: white;
-}
-.nav-logo{
-
-    width: 200px;
-    height: 55px;
-    object-fit: contain;
-
-}
-.nav-profile{
-
-    width: 70px;
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 28px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  background: #ffffff;
+  min-height: 68px;
+  gap: 16px;
 }
 
-@media(max-width:800px){
+.nav-logo {
+  width: 170px;
+  height: 46px;
+  object-fit: contain;
+}
 
-    .navbar{
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
 
-        padding: 15px 30px;
-    }
-    .nav-logo{
+.nav-user-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
 
-        width: 150px;
+.nav-user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #222222;
+}
 
-    }
-    .nav-profile{
+.nav-user-email {
+  font-size: 11px;
+  color: #6b7280;
+}
 
-        width: 60px;
-    }
+.nav-profile {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
 
+@media (max-width: 700px) {
+  .navbar {
+    padding: 10px 16px;
+  }
 
+  .nav-logo {
+    width: 130px;
+  }
+
+  .nav-user-meta {
+    display: none;
+  }
 }

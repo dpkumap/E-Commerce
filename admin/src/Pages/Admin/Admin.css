@@ -1,11 +1,20 @@
 .admin {
-    display:flex;
-    
+  display: flex;
+  min-height: calc(100vh - 68px);
 }
 
+.admin-content {
+  flex: 1;
+  min-width: 0;
+  padding: 24px;
+}
 
 @media (max-width: 800px) {
-    .admin {
-        flex-direction: column;
-    }
+  .admin {
+    flex-direction: column;
+  }
+
+  .admin-content {
+    padding: 16px;
+  }
 }
