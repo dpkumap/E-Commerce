@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import uploadArea from '../../assets/upload_area.svg';
-import { createProduct, uploadProductImage } from '../../lib/api';
-import { parseTagsInput, validateProductImageFile } from '../../lib/format';
+import { createProduct } from '../../lib/api';
+import { parseTagsInput } from '../../lib/format';
+import ProductGalleryManager from './ProductGalleryManager';
 import './AddProduct.css';
 
 const INITIAL_FORM = {
@@ -17,8 +17,7 @@ const INITIAL_FORM = {
 
 const AddProduct = () => {
   const [form, setForm] = useState(INITIAL_FORM);
-  const [imageFile, setImageFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState('');
+  const [images, setImages] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -31,28 +30,13 @@ const AddProduct = () => {
     }));
   };
 
-  const handleImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const validationErr = validateProductImageFile(file);
-    if (validationErr) {
-      setError(validationErr);
-      e.target.value = '';
-      return;
-    }
-    setError('');
-    setImageFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
 
-    const imageErr = validateProductImageFile(imageFile);
-    if (imageErr) {
-      setError(imageErr);
+    if (images.length === 0) {
+      setError('Please upload or add at least 1 product image.');
       return;
     }
 
@@ -75,11 +59,10 @@ const AddProduct = () => {
 
     setSubmitting(true);
     try {
-      const imageUrl = await uploadProductImage(imageFile);
-
       const payload = {
         name: form.name.trim(),
-        image: imageUrl,
+        image: images[0],
+        images,
         category: form.category,
         old_price: oldPrice,
         new_price: newPrice,
@@ -94,8 +77,7 @@ const AddProduct = () => {
       const created = await createProduct(payload);
       setSuccess(`Product #${created.id} ("${created.name}") added successfully.`);
       setForm(INITIAL_FORM);
-      setImageFile(null);
-      setPreviewUrl('');
+      setImages([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add product.');
     } finally {
@@ -223,28 +205,12 @@ const AddProduct = () => {
         Available for sale (visible in search &amp; AI recommendations)
       </label>
 
-      <div className="addproduct-itemfield">
-        <span>Product Image *</span>
-        <label htmlFor="add-file-input" className="addproduct-upload-box">
-          <img
-            src={previewUrl || uploadArea}
-            className="addproduct-thumnail-img"
-            alt="Product preview"
-          />
-          <span className="addproduct-upload-hint">
-            {imageFile
-              ? imageFile.name
-              : 'Click to upload JPEG, PNG, or WebP (max 5 MB)'}
-          </span>
-        </label>
-        <input
-          id="add-file-input"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={handleImageChange}
-          hidden
-        />
-      </div>
+      <ProductGalleryManager
+        images={images}
+        onChange={setImages}
+        disabled={submitting}
+        inputId="add-gallery-file-input"
+      />
 
       <div>
         <button

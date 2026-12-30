@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { getProductGallery } from '@/lib/api';
 import {
   formatINR,
   getCategoryLabel,
@@ -17,6 +18,8 @@ export function ProductCard({
   showScore?: boolean;
 }) {
   const discount = getDiscountPercent(product.old_price, product.new_price);
+  const gallery = getProductGallery(product);
+  const secondaryImage = gallery.length >= 2 ? gallery[1] : null;
 
   return (
     <Link
@@ -25,12 +28,22 @@ export function ProductCard({
     >
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#EFECE6] dark:bg-[#2A2A2A]">
         <Image
-          src={product.image}
+          src={gallery[0] ?? product.image}
           alt={product.name}
           fill
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           className="object-cover object-top transition-transform duration-300 ease-out group-hover:scale-[1.03]"
         />
+        {secondaryImage && (
+          <Image
+            src={secondaryImage}
+            alt=""
+            aria-hidden="true"
+            fill
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            className="product-card-peek pointer-events-none object-cover object-top"
+          />
+        )}
         <WishlistHeartButton productId={product.id} variant="card" />
         {discount > 0 && (
           <span className="absolute left-3 top-3 inline-flex items-center rounded-sm border border-[#E6E3DC] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-[#1E1E1E] tabular-nums dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF]">

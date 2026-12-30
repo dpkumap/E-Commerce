@@ -39,6 +39,63 @@ export class UploadService {
       );
     }
 
+    const result = await this.uploadSingleBuffer(file);
+
+    return {
+      success: true,
+      url: result.secure_url,
+      secure_url: result.secure_url,
+      public_id: result.public_id,
+    };
+  }
+
+  async uploadProductImages(files: Express.Multer.File[]) {
+    if (!Array.isArray(files) || files.length === 0) {
+      throw new BadRequestException(
+        'At least one image file is required under field "images".',
+      );
+    }
+
+    if (files.length > 6) {
+      throw new BadRequestException(
+        'You can upload at most 6 images per request.',
+      );
+    }
+
+    // Validate every file before uploading any so bad batches fail cleanly without orphans.
+    for (const file of files) {
+      if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
+        throw new BadRequestException(
+          `Unsupported file type "${file.mimetype}" for "${file.originalname}". Allowed: JPEG, PNG, WebP`,
+        );
+      }
+    }
+
+    const settled = await Promise.allSettled(
+      files.map((file) => this.uploadSingleBuffer(file)),
+    );
+
+    const failed = settled.find((r) => r.status === 'rejected');
+    if (failed) {
+      const failedCount = settled.filter((r) => r.status === 'rejected').length;
+      throw new InternalServerErrorException(
+        `Failed to upload ${failedCount} of ${files.length} image(s) to Cloudinary. Please try again.`,
+      );
+    }
+
+    const image_urls = settled.map(
+      (r) => (r as PromiseFulfilledResult<UploadApiResponse>).value.secure_url,
+    );
+
+    return {
+      success: true,
+      image_urls,
+    };
+  }
+
+  private async uploadSingleBuffer(
+    file: Express.Multer.File,
+  ): Promise<UploadApiResponse> {
     const baseName = path
       .parse(file.originalname)
       .name.toLowerCase()
@@ -47,15 +104,7 @@ export class UploadService {
       .slice(0, 40);
 
     const uniquePublicId = `crownmode/${baseName || 'product'}-${randomUUID()}`;
-
-    const result = await this.streamToCloudinary(file.buffer, uniquePublicId);
-
-    return {
-      success: true,
-      url: result.secure_url,
-      secure_url: result.secure_url,
-      public_id: result.public_id,
-    };
+    return this.streamToCloudinary(file.buffer, uniquePublicId);
   }
 
   private streamToCloudinary(

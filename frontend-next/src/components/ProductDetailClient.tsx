@@ -1,16 +1,17 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { Check, Minus, Plus, ShoppingBag, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { useCart } from '@/context/CartContext';
+import { getProductGallery } from '@/lib/api';
 import {
   formatINR,
   getCategoryLabel,
   getDiscountPercent,
 } from '@/lib/format';
 import type { Product } from '@/lib/types';
+import { ProductGallery } from './ProductGallery';
 import { StockBadge } from './StockBadge';
 import { WishlistHeartButton } from './WishlistHeartButton';
 
@@ -78,23 +79,13 @@ export function ProductDetailClient({ product }: { product: Product }) {
 
       {/* 12-Column Editorial Product Detail Split */}
       <div className="grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-12">
-        {/* Left: Portrait Product Frame (7 cols on desktop) */}
+        {/* Left: Multi-angle Product Gallery (7 cols on desktop) */}
         <div className="min-w-0 lg:col-span-7">
-          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl border border-[#E6E3DC] bg-[#EFECE6] dark:border-[#383838] dark:bg-[#2A2A2A]">
-            <Image
-              src={product.image}
-              alt={product.name}
-              fill
-              priority
-              sizes="(max-width: 1024px) 100vw, 58vw"
-              className="object-cover object-top"
-            />
-            {discount > 0 && (
-              <span className="absolute left-4 top-4 inline-flex items-center rounded-sm border border-[#E6E3DC] bg-white px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wider text-[#1E1E1E] tabular-nums dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF]">
-                {discount}% OFF
-              </span>
-            )}
-          </div>
+          <ProductGallery
+            images={getProductGallery(product)}
+            alt={product.name}
+            discount={discount}
+          />
         </div>
 
         {/* Right: Editorial Details & Purchase Controls (5 cols on desktop) */}

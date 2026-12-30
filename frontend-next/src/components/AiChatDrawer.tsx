@@ -211,7 +211,7 @@ export function AiChatDrawer() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open AI shopping assistant"
-          className="group fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full border border-[#C9A227] bg-[#1E1E1E] px-5 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#F5F3EF] transition-colors duration-150 hover:bg-[#C9A227] hover:text-[#1E1E1E] print:hidden dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:bg-[#C9A227] dark:hover:text-[#1E1E1E]"
+          className="group fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-full border border-[#C9A227] bg-[#1E1E1E] px-5 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#F5F3EF] transition-colors duration-150 hover:bg-[#C9A227] hover:text-[#1E1E1E] print:hidden lg:hidden dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:bg-[#C9A227] dark:hover:text-[#1E1E1E]"
         >
           <Sparkles className="h-4 w-4 text-[#C9A227] transition-colors group-hover:text-[#1E1E1E]" />
           AI Stylist

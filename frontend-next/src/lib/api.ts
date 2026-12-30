@@ -23,6 +23,28 @@ export function getApiBaseUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
+export function getProductGallery(product: {
+  image: string;
+  images?: string[];
+}): string[] {
+  const raw =
+    Array.isArray(product.images) && product.images.length > 0
+      ? product.images
+      : product.image
+        ? [product.image]
+        : [];
+  const clean: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const trimmed = typeof item === 'string' ? item.trim() : '';
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    clean.push(trimmed);
+    if (clean.length >= 6) break;
+  }
+  return clean;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly retryAfterSec?: number;
