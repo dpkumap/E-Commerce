@@ -12,6 +12,7 @@ import {
 import {
   fetchMe,
   loginRequest,
+  loginWithGoogleRequest,
   signupRequest,
 } from '@/lib/api';
 import type { AuthUser } from '@/lib/types';
@@ -25,6 +26,9 @@ interface AuthContextValue {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<{ user: AuthUser; token: string }>;
+  loginWithGoogle: (
+    credential: string,
+  ) => Promise<{ user: AuthUser; token: string }>;
   signup: (
     name: string,
     email: string,
@@ -88,6 +92,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistSession],
   );
 
+  const loginWithGoogle = useCallback(
+    async (credential: string) => {
+      const res = await loginWithGoogleRequest(credential);
+      persistSession(res.token, res.user);
+      return { user: res.user, token: res.token };
+    },
+    [persistSession],
+  );
+
   const signup = useCallback(
     async (name: string, email: string, password: string) => {
       const res = await signupRequest({ name, email, password });
@@ -104,8 +117,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, loading, login, signup, logout }),
-    [user, token, loading, login, signup, logout],
+    () => ({ user, token, loading, login, loginWithGoogle, signup, logout }),
+    [user, token, loading, login, loginWithGoogle, signup, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

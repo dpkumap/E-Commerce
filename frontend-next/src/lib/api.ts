@@ -181,6 +181,12 @@ export const loginRequest = (payload: { email: string; password: string }) =>
     body: payload,
   });
 
+export const loginWithGoogleRequest = (credential: string) =>
+  apiFetch<AuthResponse>('/api/auth/google', {
+    method: 'POST',
+    body: { credential },
+  });
+
 export const fetchMe = (token: string) =>
   apiFetch<ProfileResponse>('/api/auth/me', { token });
 
