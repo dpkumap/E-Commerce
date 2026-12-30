@@ -121,36 +121,22 @@ export class ChatService {
       }
     }
 
-    const candidateLimit = Math.min(Math.max(this.topK * 3, 15), 25);
-    const searchResult = await this.productsService.semanticSearch({
-      q: dto.message,
-      category: dto.category,
-      maxPrice: dto.maxPrice,
-      limit: candidateLimit,
-      inStockOnly: true,
-    });
+    const searchResult = await this.productsService.semanticSearch(
+      {
+        q: dto.message,
+        category: dto.category,
+        maxPrice: dto.maxPrice,
+        limit: this.topK,
+        inStockOnly: true,
+      },
+      {
+        // ChatService filters relevance via MATCHED_IDS; semanticSearch handles dedup & filter extraction.
+        applyScoreFilter: false,
+        extractFilters: true,
+      },
+    );
 
-    const rawCandidates = searchResult.results as RetrievedProduct[];
-
-    // Deduplicate by normalized product name, keeping the highest vector score per name.
-    const bestByName = new Map<string, RetrievedProduct>();
-    for (const product of rawCandidates) {
-      const key = product.name.trim().toLowerCase();
-      const existing = bestByName.get(key);
-      const currentScore =
-        typeof product.score === 'number' ? product.score : -Infinity;
-      const existingScore =
-        existing && typeof existing.score === 'number'
-          ? existing.score
-          : -Infinity;
-      if (!existing || currentScore > existingScore) {
-        bestByName.set(key, product);
-      }
-    }
-
-    const retrievedProducts = Array.from(bestByName.values())
-      .sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity))
-      .slice(0, this.topK);
+    const retrievedProducts = searchResult.results as RetrievedProduct[];
 
     const sources: ChatSourceSummary[] = retrievedProducts.map((p) => ({
       id: p.id,
@@ -167,7 +153,7 @@ export class ChatService {
       .map((s) => `#${s.id}:${s.score !== null ? s.score.toFixed(3) : 'n/a'}`)
       .join(', ');
     this.logger.debug(
-      `Chat retrieval (candidates=${rawCandidates.length}, unique=${bestByName.size}, limit=${this.topK}, inStockOnly=true) [${scoreSummary || 'none'}]`,
+      `Chat retrieval (unique=${sources.length}, limit=${this.topK}, inStockOnly=true, appliedFilters=${JSON.stringify(searchResult.appliedFilters)}) [${scoreSummary || 'none'}]`,
     );
 
     return {

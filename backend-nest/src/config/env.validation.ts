@@ -35,6 +35,8 @@ export const envValidationSchema = Joi.object({
     .default(768),
   GEMINI_TEXT_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
   ATLAS_VECTOR_INDEX_NAME: Joi.string().default('product_vector_index'),
+  SEARCH_SCORE_DROP: Joi.number().min(0).max(1).default(0.025),
+  SEARCH_MIN_SCORE: Joi.number().min(0).max(1).default(0.8),
 
   // Milestone 3 Redis, Cache & Rate Limiting (REDIS_URL optional for graceful fallback)
   REDIS_URL: Joi.alternatives()

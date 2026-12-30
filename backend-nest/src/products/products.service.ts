@@ -19,8 +19,26 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { SemanticSearchDto } from './dto/semantic-search.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { deduplicateProductsByName } from './product-dedup';
+import { parseSearchQuery } from './search-query-parser';
 import { Counter, CounterDocument } from './schemas/counter.schema';
 import { Product, ProductDocument } from './schemas/product.schema';
+
+export interface SemanticSearchResultItem {
+  _id: unknown;
+  id: number;
+  name: string;
+  image: string;
+  category: string;
+  new_price: number;
+  old_price: number;
+  date?: Date;
+  available: boolean;
+  description?: string;
+  tags?: string[];
+  stock?: number;
+  score?: number | null;
+}
 
 const PRODUCT_COUNTER_ID = 'productId';
 const SEARCHABLE_FIELDS: ReadonlyArray<keyof UpdateProductDto> = [
@@ -35,6 +53,8 @@ const SEARCHABLE_FIELDS: ReadonlyArray<keyof UpdateProductDto> = [
 export class ProductsService implements OnModuleInit {
   private readonly logger = new Logger(ProductsService.name);
   private readonly vectorIndexName: string;
+  private readonly searchScoreDrop: number;
+  private readonly searchMinScore: number;
 
   constructor(
     @InjectModel(Product.name)
@@ -48,6 +68,14 @@ export class ProductsService implements OnModuleInit {
     this.vectorIndexName = this.configService.get<string>(
       'ATLAS_VECTOR_INDEX_NAME',
       'product_vector_index',
+    );
+    this.searchScoreDrop = this.configService.get<number>(
+      'SEARCH_SCORE_DROP',
+      0.025,
+    );
+    this.searchMinScore = this.configService.get<number>(
+      'SEARCH_MIN_SCORE',
+      0.8,
     );
   }
 
@@ -130,7 +158,13 @@ export class ProductsService implements OnModuleInit {
       .lean();
   }
 
-  async semanticSearch(dto: SemanticSearchDto) {
+  async semanticSearch(
+    dto: SemanticSearchDto,
+    options: { applyScoreFilter?: boolean; extractFilters?: boolean } = {},
+  ) {
+    const applyScoreFilter = options.applyScoreFilter ?? true;
+    const extractFilters = options.extractFilters ?? true;
+
     if (
       dto.minPrice !== undefined &&
       dto.maxPrice !== undefined &&
@@ -141,24 +175,63 @@ export class ProductsService implements OnModuleInit {
       );
     }
 
+    const parsed = extractFilters
+      ? parseSearchQuery(dto.q)
+      : { cleanedQuery: dto.q.trim() };
+
+    // Explicit query params always take precedence over natural-language extracted filters.
+    const effectiveCategory = dto.category ?? parsed.category;
+    let effectiveMinPrice = dto.minPrice ?? parsed.minPrice;
+    let effectiveMaxPrice = dto.maxPrice ?? parsed.maxPrice;
+
+    // Guard against an explicit bound contradicting an extracted bound (e.g. explicit maxPrice < extracted minPrice).
+    if (
+      effectiveMinPrice !== undefined &&
+      effectiveMaxPrice !== undefined &&
+      effectiveMinPrice > effectiveMaxPrice
+    ) {
+      if (dto.minPrice !== undefined) {
+        effectiveMaxPrice = dto.maxPrice;
+      } else {
+        effectiveMinPrice = dto.minPrice;
+      }
+    }
+
+    const appliedFilters: {
+      category?: string;
+      minPrice?: number;
+      maxPrice?: number;
+    } = {};
+    if (effectiveCategory) appliedFilters.category = effectiveCategory;
+    if (effectiveMinPrice !== undefined) {
+      appliedFilters.minPrice = effectiveMinPrice;
+    }
+    if (effectiveMaxPrice !== undefined) {
+      appliedFilters.maxPrice = effectiveMaxPrice;
+    }
+
     const limit = dto.limit ?? 8;
-    const numCandidates = Math.max(limit * 10, 50);
-    const queryVector = await this.embeddingsService.embedText(dto.q, 'query');
+    const fetchLimit = Math.min(Math.max(limit * 3, 18), 50);
+    const numCandidates = Math.max(fetchLimit * 5, 50);
+    const queryVector = await this.embeddingsService.embedText(
+      parsed.cleanedQuery,
+      'query',
+    );
 
     const vectorFilter: Record<string, unknown> = { available: true };
     if (dto.inStockOnly === true) {
       vectorFilter.stock = { $gt: 0 };
     }
-    if (dto.category) {
-      vectorFilter.category = dto.category;
+    if (effectiveCategory) {
+      vectorFilter.category = effectiveCategory;
     }
-    if (dto.minPrice !== undefined || dto.maxPrice !== undefined) {
+    if (effectiveMinPrice !== undefined || effectiveMaxPrice !== undefined) {
       const priceFilter: Record<string, number> = {};
-      if (dto.minPrice !== undefined) {
-        priceFilter.$gte = dto.minPrice;
+      if (effectiveMinPrice !== undefined) {
+        priceFilter.$gte = effectiveMinPrice;
       }
-      if (dto.maxPrice !== undefined) {
-        priceFilter.$lte = dto.maxPrice;
+      if (effectiveMaxPrice !== undefined) {
+        priceFilter.$lte = effectiveMaxPrice;
       }
       vectorFilter.new_price = priceFilter;
     }
@@ -170,7 +243,7 @@ export class ProductsService implements OnModuleInit {
           path: 'embedding',
           queryVector,
           numCandidates,
-          limit,
+          limit: fetchLimit,
           filter: vectorFilter,
         },
       },
@@ -196,11 +269,36 @@ export class ProductsService implements OnModuleInit {
     ];
 
     try {
-      const results = await this.productModel.aggregate(pipeline);
+      const rawResults =
+        await this.productModel.aggregate<SemanticSearchResultItem>(pipeline);
+
+      let results = deduplicateProductsByName(rawResults);
+
+      if (applyScoreFilter && results.length > 0) {
+        const topScore =
+          typeof results[0].score === 'number' ? results[0].score : 0;
+
+        if (this.searchMinScore > 0 && topScore < this.searchMinScore) {
+          results = [];
+        } else {
+          const relativeFloor =
+            this.searchScoreDrop > 0 ? topScore - this.searchScoreDrop : 0;
+          const cutoff = Math.max(this.searchMinScore, relativeFloor);
+          if (cutoff > 0) {
+            results = results.filter(
+              (item) => typeof item.score === 'number' && item.score >= cutoff,
+            );
+          }
+        }
+      }
+
+      const finalResults = results.slice(0, limit);
+
       return {
         query: dto.q,
-        count: results.length,
-        results,
+        count: finalResults.length,
+        appliedFilters,
+        results: finalResults,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
