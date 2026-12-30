@@ -17,6 +17,10 @@ export class Product {
   @Prop({ type: String, required: true, trim: true })
   image: string;
 
+  // Ordered gallery URLs (index 0 = canonical cover/front matching `image`).
+  @Prop({ type: [String], default: [] })
+  images?: string[];
+
   @Prop({ type: String, required: true, enum: PRODUCT_CATEGORIES })
   category: ProductCategory;
 

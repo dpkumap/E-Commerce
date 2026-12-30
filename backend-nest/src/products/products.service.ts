@@ -29,6 +29,7 @@ export interface SemanticSearchResultItem {
   id: number;
   name: string;
   image: string;
+  images?: string[];
   category: string;
   new_price: number;
   old_price: number;
@@ -39,6 +40,8 @@ export interface SemanticSearchResultItem {
   stock?: number;
   score?: number | null;
 }
+
+const MAX_GALLERY_IMAGES = 6;
 
 const PRODUCT_COUNTER_ID = 'productId';
 const SEARCHABLE_FIELDS: ReadonlyArray<keyof UpdateProductDto> = [
@@ -137,25 +140,59 @@ export class ProductsService implements OnModuleInit {
     }
   }
 
+  private deduplicateImages(urls: string[]): string[] {
+    const clean: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of urls) {
+      const trimmed = typeof raw === 'string' ? raw.trim() : '';
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      clean.push(trimmed);
+      if (clean.length >= MAX_GALLERY_IMAGES) break;
+    }
+    return clean;
+  }
+
+  private withNormalizedGallery<T extends { image?: string; images?: string[]; embedding?: unknown }>(
+    product: T,
+  ): Omit<T, 'embedding'> & { images: string[] } {
+    const copy = { ...product };
+    delete copy.embedding;
+    const rawGallery =
+      Array.isArray(copy.images) && copy.images.length > 0
+        ? copy.images
+        : copy.image
+          ? [copy.image]
+          : [];
+    const images = this.deduplicateImages(rawGallery);
+    return {
+      ...copy,
+      images,
+    };
+  }
+
   async findAll(query: QueryProductsDto) {
     const filter = query.category ? { category: query.category } : {};
-    return this.productModel.find(filter).sort({ date: -1 }).lean();
+    const list = await this.productModel.find(filter).sort({ date: -1 }).lean();
+    return list.map((p) => this.withNormalizedGallery(p));
   }
 
   async findNewCollections() {
-    return this.productModel
+    const list = await this.productModel
       .find({ available: true })
       .sort({ date: -1 })
       .limit(8)
       .lean();
+    return list.map((p) => this.withNormalizedGallery(p));
   }
 
   async findPopularInMen() {
-    return this.productModel
+    const list = await this.productModel
       .find({ category: 'men', available: true })
       .sort({ date: -1 })
       .limit(4)
       .lean();
+    return list.map((p) => this.withNormalizedGallery(p));
   }
 
   async semanticSearch(
@@ -255,6 +292,7 @@ export class ProductsService implements OnModuleInit {
           id: 1,
           name: 1,
           image: 1,
+          images: 1,
           category: 1,
           new_price: 1,
           old_price: 1,
@@ -292,7 +330,9 @@ export class ProductsService implements OnModuleInit {
         }
       }
 
-      const finalResults = results.slice(0, limit);
+      const finalResults = results
+        .slice(0, limit)
+        .map((item) => this.withNormalizedGallery(item));
 
       return {
         query: dto.q,
@@ -334,13 +374,17 @@ export class ProductsService implements OnModuleInit {
     if (!product) {
       throw new NotFoundException(`Product with id ${id} not found`);
     }
-    return product;
+    return this.withNormalizedGallery(product);
   }
 
   async create(dto: CreateProductDto) {
     const id = await this.getNextProductId();
     const name = dto.name.trim();
-    const image = dto.image.trim();
+    const normalizedGallery =
+      Array.isArray(dto.images) && dto.images.length > 0
+        ? this.deduplicateImages(dto.images)
+        : this.deduplicateImages([dto.image]);
+    const image = normalizedGallery[0] ?? dto.image.trim();
     const description = dto.description?.trim();
     const tags = dto.tags?.map((tag) => tag.trim()).filter(Boolean) ?? [];
 
@@ -360,6 +404,7 @@ export class ProductsService implements OnModuleInit {
       id,
       name,
       image,
+      images: normalizedGallery,
       category: dto.category,
       new_price: dto.new_price,
       old_price: dto.old_price,
@@ -371,9 +416,8 @@ export class ProductsService implements OnModuleInit {
     });
 
     const obj = product.toObject();
-    delete obj.embedding;
     await this.redisService.bumpCatalogVersion();
-    return obj;
+    return this.withNormalizedGallery(obj);
   }
 
   async update(id: number, dto: UpdateProductDto) {
@@ -395,6 +439,25 @@ export class ProductsService implements OnModuleInit {
     }
     if (Array.isArray(dto.tags)) {
       updatePayload.tags = dto.tags.map((tag) => tag.trim()).filter(Boolean);
+    }
+
+    if (dto.images !== undefined) {
+      const normalizedGallery = this.deduplicateImages(dto.images);
+      if (normalizedGallery.length === 0) {
+        throw new BadRequestException('Product must have at least one image.');
+      }
+      updatePayload.images = normalizedGallery;
+      updatePayload.image = normalizedGallery[0];
+    } else if (dto.image !== undefined) {
+      const nextPrimary = dto.image.trim();
+      updatePayload.image = nextPrimary;
+      const existingGallery = Array.isArray(existing.images)
+        ? existing.images
+        : [];
+      updatePayload.images = this.deduplicateImages([
+        nextPrimary,
+        ...existingGallery,
+      ]);
     }
 
     const shouldRefreshEmbedding = SEARCHABLE_FIELDS.some(
@@ -438,7 +501,7 @@ export class ProductsService implements OnModuleInit {
     }
 
     await this.redisService.bumpCatalogVersion();
-    return updated;
+    return this.withNormalizedGallery(updated);
   }
 
   async remove(id: number) {

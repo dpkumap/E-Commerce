@@ -5,6 +5,7 @@ export interface Product {
   id: number;
   name: string;
   image: string;
+  images?: string[];
   category: ProductCategory;
   new_price: number;
   old_price: number;

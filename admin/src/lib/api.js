@@ -142,6 +142,22 @@ export async function uploadProductImage(file) {
   return imageUrl;
 }
 
+export async function uploadProductImages(files) {
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append('images', file);
+  }
+  const res = await apiFetch('/api/upload/multiple', {
+    method: 'POST',
+    body: formData,
+    isFormData: true,
+  });
+  if (!Array.isArray(res?.image_urls) || res.image_urls.length === 0) {
+    throw new Error('Upload succeeded but no image URLs were returned.');
+  }
+  return res.image_urls;
+}
+
 // --- Products ---
 export function fetchProducts(category = '') {
   const suffix = category ? `?category=${encodeURIComponent(category)}` : '';

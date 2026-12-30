@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -27,6 +28,20 @@ export class UpdateProductDto {
   @IsOptional()
   @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   image?: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    Array.isArray(value)
+      ? value.map((item) => (typeof item === 'string' ? item.trim() : item))
+      : value,
+  )
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsUrl(
+    { protocols: ['https'], require_protocol: true },
+    { each: true, message: 'Each gallery image must be a valid https:// URL' },
+  )
+  images?: string[];
 
   @IsOptional()
   @IsIn(PRODUCT_CATEGORIES)

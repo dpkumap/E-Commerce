@@ -1,7 +1,15 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
-import { updateProduct, uploadProductImage } from '../../lib/api';
-import { parseTagsInput, validateProductImageFile } from '../../lib/format';
+import { updateProduct } from '../../lib/api';
+import { parseTagsInput } from '../../lib/format';
+import ProductGalleryManager from '../AddProduct/ProductGalleryManager';
+
+function seedGallery(product) {
+  if (Array.isArray(product?.images) && product.images.length > 0) {
+    return product.images.slice(0, 6);
+  }
+  return product?.image ? [product.image] : [];
+}
 
 const EditProductModal = ({ product, onClose, onSaved }) => {
   const [form, setForm] = useState({
@@ -14,8 +22,7 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
     description: product.description ?? '',
     tags: Array.isArray(product.tags) ? product.tags.join(', ') : '',
   });
-  const [imageFile, setImageFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState(product.image ?? '');
+  const [images, setImages] = useState(() => seedGallery(product));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -27,23 +34,14 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
     }));
   };
 
-  const handleImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const validationErr = validateProductImageFile(file);
-    if (validationErr) {
-      setError(validationErr);
-      e.target.value = '';
-      return;
-    }
-    setError('');
-    setImageFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (images.length === 0) {
+      setError('A product must have at least 1 image.');
+      return;
+    }
 
     const oldPrice = Number(form.old_price);
     const newPrice = Number(form.new_price);
@@ -73,11 +71,9 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
         available: Boolean(form.available),
         description: form.description.trim(),
         tags: parseTagsInput(form.tags),
+        image: images[0],
+        images,
       };
-
-      if (imageFile) {
-        payload.image = await uploadProductImage(imageFile);
-      }
 
       const updated = await updateProduct(product.id, payload);
       onSaved(updated);
@@ -213,28 +209,12 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
             Available for sale
           </label>
 
-          <div className="addproduct-itemfield">
-            <span>Image (optional replacement)</span>
-            <label htmlFor="edit-file-input" className="addproduct-upload-box">
-              <img
-                src={previewUrl}
-                alt={form.name}
-                className="addproduct-thumnail-img"
-              />
-              <span className="addproduct-upload-hint">
-                {imageFile
-                  ? `New image: ${imageFile.name}`
-                  : 'Click to replace image (JPEG, PNG, WebP ≤ 5 MB)'}
-              </span>
-            </label>
-            <input
-              id="edit-file-input"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handleImageChange}
-              hidden
-            />
-          </div>
+          <ProductGalleryManager
+            images={images}
+            onChange={setImages}
+            disabled={saving}
+            inputId={`edit-gallery-file-input-${product.id}`}
+          />
 
           <div className="modal-actions">
             <button
