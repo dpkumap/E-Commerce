@@ -3,16 +3,20 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  ChevronDown,
+  LayoutDashboard,
   LogOut,
+  MapPin,
   Menu,
   Package,
   Search,
+  Shield,
   ShoppingBag,
   Sparkles,
   User,
   X,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { openAiStylistDrawer } from './AiStylistTrigger';
@@ -31,7 +35,35 @@ export function Navbar() {
   const { totalItems, syncNotice, dismissSyncNotice } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setAccountOpen(false);
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(e.target as Node)
+      ) {
+        setAccountOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [accountOpen]);
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -170,26 +202,99 @@ export function Navbar() {
             )}
           </Link>
 
-          {/* Account / Orders / Logout */}
+          {/* Account Dropdown / Login */}
           {user ? (
-            <div className="hidden items-center gap-2 md:flex">
-              <Link
-                href="/orders"
-                aria-label="My Orders"
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-white px-3.5 text-xs font-semibold text-[#1E1E1E] transition-colors duration-150 hover:border-[#1E1E1E] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:border-[#C9A227]"
-              >
-                <Package className="h-3.5 w-3.5" />
-                Orders
-              </Link>
+            <div ref={accountMenuRef} className="relative hidden md:block">
               <button
                 type="button"
-                onClick={logout}
-                title={`Signed in as ${user.email}`}
-                aria-label="Logout"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#74706A] transition-colors duration-150 hover:border-[#B42318] hover:text-[#B42318] dark:border-[#383838] dark:bg-[#222222] dark:text-[#AAA69E] dark:hover:border-[#F87171] dark:hover:text-[#F87171]"
+                onClick={() => setAccountOpen((prev) => !prev)}
+                aria-expanded={accountOpen}
+                aria-haspopup="menu"
+                aria-label="Open account menu"
+                className={`inline-flex h-10 items-center gap-1.5 rounded-full border bg-white px-3 text-xs font-semibold text-[#1E1E1E] transition-colors duration-150 dark:bg-[#222222] dark:text-[#F5F3EF] ${
+                  accountOpen
+                    ? 'border-[#C9A227] dark:border-[#D4B13E]'
+                    : 'border-[#E6E3DC] hover:border-[#1E1E1E] dark:border-[#383838] dark:hover:border-[#C9A227]'
+                }`}
               >
-                <LogOut className="h-4 w-4" />
+                <User className="h-4 w-4 text-[#C9A227]" />
+                <span className="max-w-[96px] truncate">{user.name}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[#74706A] transition-transform dark:text-[#AAA69E] ${
+                    accountOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
+
+              {accountOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl border border-[#E6E3DC] bg-white py-1.5 dark:border-[#383838] dark:bg-[#222222]"
+                >
+                  <div className="border-b border-[#E6E3DC] px-4 py-2.5 dark:border-[#383838]">
+                    <p className="truncate text-xs font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
+                      {user.name}
+                    </p>
+                    <p className="truncate text-[11px] text-[#74706A] dark:text-[#AAA69E]">
+                      {user.email}
+                    </p>
+                  </div>
+
+                  <div className="py-1">
+                    <Link
+                      role="menuitem"
+                      href="/account"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#1E1E1E] transition-colors hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                    >
+                      <LayoutDashboard className="h-3.5 w-3.5 text-[#74706A] dark:text-[#AAA69E]" />
+                      Overview
+                    </Link>
+                    <Link
+                      role="menuitem"
+                      href="/account?tab=orders"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#1E1E1E] transition-colors hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                    >
+                      <Package className="h-3.5 w-3.5 text-[#74706A] dark:text-[#AAA69E]" />
+                      My Orders
+                    </Link>
+                    <Link
+                      role="menuitem"
+                      href="/account?tab=addresses"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#1E1E1E] transition-colors hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                    >
+                      <MapPin className="h-3.5 w-3.5 text-[#74706A] dark:text-[#AAA69E]" />
+                      Saved Addresses
+                    </Link>
+                    <Link
+                      role="menuitem"
+                      href="/account?tab=security"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#1E1E1E] transition-colors hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                    >
+                      <Shield className="h-3.5 w-3.5 text-[#74706A] dark:text-[#AAA69E]" />
+                      Security
+                    </Link>
+                  </div>
+
+                  <div className="border-t border-[#E6E3DC] pt-1 dark:border-[#383838]">
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        logout();
+                      }}
+                      className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-xs font-semibold text-[#B42318] transition-colors hover:bg-[#B42318]/5 dark:text-[#FCA5A5] dark:hover:bg-[#F87171]/10"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Logout
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <Link
@@ -259,11 +364,32 @@ export function Navbar() {
             {user ? (
               <>
                 <Link
-                  href="/orders"
+                  href="/account"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                >
+                  Account Overview
+                </Link>
+                <Link
+                  href="/account?tab=orders"
                   onClick={() => setMobileOpen(false)}
                   className="rounded-lg px-3 py-2.5 text-sm font-medium text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
                 >
                   My Orders
+                </Link>
+                <Link
+                  href="/account?tab=addresses"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                >
+                  Saved Addresses
+                </Link>
+                <Link
+                  href="/account?tab=security"
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-[#1E1E1E] hover:bg-[#EFECE6] dark:text-[#F5F3EF] dark:hover:bg-[#2A2A2A]"
+                >
+                  Security
                 </Link>
                 <button
                   type="button"
