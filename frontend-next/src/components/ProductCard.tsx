@@ -81,6 +81,21 @@ export function ProductCard({
             </span>
           )}
         </div>
+
+        {Array.isArray(product.variants) &&
+          product.variants.some((v) => v.stock > 0) && (() => {
+            const sizes = product.variants
+              .filter((v) => v.stock > 0)
+              .map((v) => v.size);
+            const shown = sizes.slice(0, 5);
+            const extra = sizes.length - shown.length;
+            return (
+              <p className="truncate font-mono text-[10px] font-medium tracking-wide text-[#74706A] dark:text-[#AAA69E]">
+                {shown.join(' · ')}
+                {extra > 0 ? ` +${extra}` : ''}
+              </p>
+            );
+          })()}
       </div>
     </Link>
   );

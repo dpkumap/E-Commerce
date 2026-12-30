@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Check, Minus, Plus, ShoppingBag, Tag } from 'lucide-react';
+import { Check, Minus, Plus, Ruler, ShoppingBag, Tag, X } from 'lucide-react';
 import { useState } from 'react';
 import { useCart } from '@/context/CartContext';
 import { getProductGallery } from '@/lib/api';
@@ -15,16 +15,49 @@ import { ProductGallery } from './ProductGallery';
 import { StockBadge } from './StockBadge';
 import { WishlistHeartButton } from './WishlistHeartButton';
 
+const SIZE_GUIDE_ROWS = [
+  { size: 'XS', chest: '34–36 in', waist: '28 in' },
+  { size: 'S', chest: '36–38 in', waist: '30 in' },
+  { size: 'M', chest: '38–40 in', waist: '32 in' },
+  { size: 'L', chest: '40–42 in', waist: '34 in' },
+  { size: 'XL', chest: '42–44 in', waist: '36 in' },
+  { size: 'XXL', chest: '44–46 in', waist: '38 in' },
+];
+
 export function ProductDetailClient({ product }: { product: Product }) {
   const { addToCart } = useCart();
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const hasVariants = variants.length > 0;
+
+  const [selectedSize, setSelectedSize] = useState<string>('');
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isOutOfStock = !product.available || product.stock <= 0;
-  const maxQty = Math.min(Math.max(product.stock, 1), 20);
+  const selectedVariant = hasVariants
+    ? variants.find((v) => v.size === selectedSize)
+    : undefined;
+
+  const activeStock = hasVariants
+    ? selectedVariant
+      ? selectedVariant.stock
+      : product.stock
+    : product.stock;
+
+  const isOutOfStock =
+    !product.available ||
+    product.stock <= 0 ||
+    (hasVariants && selectedVariant !== undefined && selectedVariant.stock <= 0);
+  const maxQty = Math.min(Math.max(activeStock, 1), 20);
   const discount = getDiscountPercent(product.old_price, product.new_price);
+
+  const displaySku = selectedVariant?.sku
+    ? selectedVariant.sku
+    : selectedSize
+      ? `CM-${product.id}-${selectedSize.replace(/[^A-Z0-9]+/g, '-')}`
+      : `CM-${product.id}`;
 
   const categoryHref =
     product.category === 'men'
@@ -33,13 +66,29 @@ export function ProductDetailClient({ product }: { product: Product }) {
         ? '/womens'
         : '/kids';
 
+  const handleSelectSize = (size: string) => {
+    setSelectedSize(size);
+    setQuantity(1);
+    setError(null);
+    setAdded(false);
+  };
+
   const handleAdd = async () => {
-    if (isOutOfStock || adding) return;
+    if (adding) return;
+    if (hasVariants && !selectedVariant) {
+      setError('Please select a size.');
+      return;
+    }
+    if (isOutOfStock) return;
     setAdding(true);
     setError(null);
     setAdded(false);
     try {
-      await addToCart(product.id, quantity);
+      await addToCart(
+        product.id,
+        quantity,
+        hasVariants ? selectedVariant?.size : undefined,
+      );
       setAdded(true);
       setTimeout(() => setAdded(false), 2500);
     } catch (err) {
@@ -96,11 +145,29 @@ export function ProductDetailClient({ product }: { product: Product }) {
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#74706A] dark:text-[#AAA69E]">
                 CrownMode &bull; {getCategoryLabel(product.category)}
               </span>
-              <StockBadge
-                stock={product.stock}
-                available={product.available}
-                className="border border-[#E6E3DC] bg-white px-2.5 py-0.5 dark:border-[#383838] dark:bg-[#222222]"
-              />
+              {selectedVariant && product.available ? (
+                <span
+                  className={`inline-flex items-center rounded-sm border border-[#E6E3DC] bg-white px-2.5 py-0.5 text-xs font-semibold tracking-wide dark:border-[#383838] dark:bg-[#222222] ${
+                    selectedVariant.stock <= 0
+                      ? 'text-[#B42318] dark:text-[#F87171]'
+                      : selectedVariant.stock <= 5
+                        ? 'text-[#9A6700] dark:text-[#FBBF24]'
+                        : 'text-[#2D6A4F] dark:text-[#6EE7B7]'
+                  }`}
+                >
+                  {selectedVariant.stock <= 0
+                    ? 'Out of Stock'
+                    : selectedVariant.stock <= 5
+                      ? `Only ${selectedVariant.stock} left in ${selectedVariant.size}`
+                      : `In Stock (${selectedVariant.size})`}
+                </span>
+              ) : (
+                <StockBadge
+                  stock={product.stock}
+                  available={product.available}
+                  className="border border-[#E6E3DC] bg-white px-2.5 py-0.5 dark:border-[#383838] dark:bg-[#222222]"
+                />
+              )}
             </div>
 
             <h1 className="font-display text-[28px] font-semibold leading-tight tracking-tight text-[#1E1E1E] sm:text-[36px] lg:text-[40px] dark:text-[#F5F3EF]">
@@ -129,7 +196,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#74706A] dark:text-[#AAA69E]">
               <span>Inclusive of all taxes · Verified server-side at checkout</span>
               <span className="font-mono text-[11px] uppercase tracking-wider tabular-nums">
-                SKU CM-{product.id}
+                SKU {displaySku}
               </span>
             </div>
           </div>
@@ -158,6 +225,56 @@ export function ProductDetailClient({ product }: { product: Product }) {
                   {tag}
                 </span>
               ))}
+            </div>
+          )}
+
+          {/* Size Selector (shown only for variant products) */}
+          {hasVariants && (
+            <div className="flex flex-col gap-3 border-t border-[#E6E3DC] pt-5 dark:border-[#383838]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1E1E1E] dark:text-[#F5F3EF]">
+                  Select Size
+                  {selectedSize ? (
+                    <span className="ml-2 font-mono text-[11px] font-medium text-[#74706A] dark:text-[#AAA69E]">
+                      ({selectedSize})
+                    </span>
+                  ) : null}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setSizeGuideOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#74706A] underline underline-offset-4 transition-colors hover:text-[#C9A227] dark:text-[#AAA69E] dark:hover:text-[#D4B13E]"
+                >
+                  <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+                  Size Guide
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {variants.map((variant) => {
+                  const out = variant.stock <= 0;
+                  const active = selectedSize === variant.size;
+                  return (
+                    <button
+                      key={variant.size}
+                      type="button"
+                      disabled={out}
+                      aria-pressed={active}
+                      onClick={() => handleSelectSize(variant.size)}
+                      className={`min-h-[44px] min-w-[44px] rounded-lg border px-3.5 font-mono text-xs font-semibold tracking-wide tabular-nums transition-colors duration-150 ${
+                        out
+                          ? 'cursor-not-allowed border-[#E6E3DC] bg-[#EFECE6]/60 text-[#74706A]/60 line-through dark:border-[#383838] dark:bg-[#2A2A2A]/50 dark:text-[#AAA69E]/50'
+                          : active
+                            ? 'border-[#1E1E1E] bg-[#1E1E1E] text-[#F8F7F4] dark:border-[#F5F3EF] dark:bg-[#F5F3EF] dark:text-[#171717]'
+                            : 'border-[#E6E3DC] bg-white text-[#1E1E1E] hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]'
+                      }`}
+                    >
+                      {variant.size}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -234,6 +351,67 @@ export function ProductDetailClient({ product }: { product: Product }) {
           </div>
         </div>
       </div>
+
+      {/* Lightweight Size Guide Modal */}
+      {sizeGuideOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Size Guide"
+          onClick={() => setSizeGuideOpen(false)}
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#171717]/60 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-[#E6E3DC] bg-white p-6 dark:border-[#383838] dark:bg-[#222222]"
+          >
+            <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3 dark:border-[#383838]">
+              <h3 className="font-display text-xl font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
+                Size Guide
+              </h3>
+              <button
+                type="button"
+                aria-label="Close size guide"
+                onClick={() => setSizeGuideOpen(false)}
+                className="rounded-full p-1.5 text-[#74706A] hover:bg-[#EFECE6] hover:text-[#1E1E1E] dark:text-[#AAA69E] dark:hover:bg-[#2A2A2A] dark:hover:text-[#F5F3EF]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-[#74706A] dark:text-[#AAA69E]">
+              Approximate standard Indian sizing measurements. Individual
+              garment fit may vary slightly.
+            </p>
+            <table className="mt-4 w-full border-collapse text-left text-xs tabular-nums">
+              <thead>
+                <tr className="border-y border-[#E6E3DC] bg-[#F8F7F4] text-[10px] uppercase tracking-[0.1em] text-[#74706A] dark:border-[#383838] dark:bg-[#171717] dark:text-[#AAA69E]">
+                  <th className="px-3 py-2 font-semibold">Size</th>
+                  <th className="px-3 py-2 font-semibold">Chest</th>
+                  <th className="px-3 py-2 font-semibold">Waist</th>
+                </tr>
+              </thead>
+              <tbody>
+                {SIZE_GUIDE_ROWS.map((r) => (
+                  <tr
+                    key={r.size}
+                    className="border-b border-[#E6E3DC] dark:border-[#383838]"
+                  >
+                    <td className="px-3 py-2 font-mono font-semibold text-[#1E1E1E] dark:text-[#F5F3EF]">
+                      {r.size}
+                    </td>
+                    <td className="px-3 py-2 text-[#74706A] dark:text-[#AAA69E]">
+                      {r.chest}
+                    </td>
+                    <td className="px-3 py-2 text-[#74706A] dark:text-[#AAA69E]">
+                      {r.waist}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

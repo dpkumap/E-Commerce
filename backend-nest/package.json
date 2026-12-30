@@ -13,6 +13,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/__tests__/variants.spec.ts",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "backfill:embeddings": "tsx src/scripts/backfill-embeddings.ts",
     "backfill:stock": "tsx src/scripts/backfill-stock.ts"

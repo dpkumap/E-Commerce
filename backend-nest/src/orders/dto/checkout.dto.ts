@@ -76,6 +76,16 @@ export class CheckoutItemDto {
   @Min(1)
   productId: number;
 
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string'
+      ? value.trim().replace(/\s+/g, ' ').toUpperCase()
+      : value,
+  )
+  @IsString()
+  @MaxLength(20)
+  size?: string;
+
   @Type(() => Number)
   @IsInt()
   @Min(1)

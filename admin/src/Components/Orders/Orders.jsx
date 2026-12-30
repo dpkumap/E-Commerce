@@ -202,7 +202,9 @@ const Orders = () => {
                                 >
                                   <span>
                                     <strong>#{item.productId}</strong>{' '}
-                                    {item.name} ({item.category}) —{' '}
+                                    {item.name} ({item.category})
+                                    {item.size ? ` · Size: ${item.size}` : ''}
+                                    {item.sku ? ` [${item.sku}]` : ''} —{' '}
                                     {formatINR(item.unitPrice)} × {item.quantity}
                                   </span>
                                   <strong>{formatINR(item.lineTotal)}</strong>

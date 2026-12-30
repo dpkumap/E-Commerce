@@ -10,7 +10,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { addCartItem, fetchCart, removeCartItem } from '@/lib/api';
+import {
+  addCartItem,
+  fetchCart,
+  removeCartItem,
+  syncCartItems,
+} from '@/lib/api';
+import { buildCartKey, parseCartKey } from '@/lib/cart-key';
 import { useAuth } from './AuthContext';
 
 const GUEST_CART_KEY = 'crownmode_guest_cart';
@@ -25,8 +31,10 @@ function readGuestCart(): Record<string, number> {
     const clean: Record<string, number> = {};
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
       const qty = Number(v);
-      if (Number.isInteger(Number(k)) && Number(k) > 0 && Number.isInteger(qty) && qty > 0) {
-        clean[k] = qty;
+      const parsedKey = parseCartKey(k);
+      if (parsedKey && Number.isInteger(qty) && qty > 0) {
+        const canonical = buildCartKey(parsedKey.productId, parsedKey.size);
+        clean[canonical] = (clean[canonical] ?? 0) + qty;
       }
     }
     return clean;
@@ -51,12 +59,27 @@ interface CartContextValue {
   syncNotice: string | null;
   dismissSyncNotice: () => void;
   refreshCart: () => Promise<void>;
-  addToCart: (productId: number, quantity?: number) => Promise<void>;
-  decrementItem: (productId: number) => Promise<void>;
-  removeItem: (productId: number) => Promise<void>;
+  addToCart: (
+    productId: number,
+    quantity?: number,
+    size?: string,
+  ) => Promise<void>;
+  decrementItem: (cartKeyOrId: string | number, size?: string) => Promise<void>;
+  removeItem: (cartKeyOrId: string | number, size?: string) => Promise<void>;
 }
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
+
+function resolveKey(cartKeyOrId: string | number, size?: string): string {
+  if (typeof cartKeyOrId === 'number') {
+    return buildCartKey(cartKeyOrId, size);
+  }
+  const parsed = parseCartKey(cartKeyOrId);
+  if (!parsed) {
+    throw new Error(`Invalid cart key "${cartKeyOrId}"`);
+  }
+  return buildCartKey(parsed.productId, parsed.size ?? size);
+}
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const { token, loading: authLoading } = useAuth();
@@ -91,28 +114,38 @@ export function CartProvider({ children }: { children: ReactNode }) {
         syncedTokenRef.current !== token ? readGuestCart() : {};
       const guestEntries = Object.entries(guestCart);
 
-      const skippedIds: string[] = [];
       if (guestEntries.length > 0) {
-        for (const [productIdStr, qty] of guestEntries) {
-          try {
-            await addCartItem(token, {
-              productId: Number(productIdStr),
-              quantity: qty,
-            });
-          } catch {
-            // Never fail login if one guest cart item is unavailable or removed.
-            skippedIds.push(`#${productIdStr}`);
+        try {
+          const synced = await syncCartItems(token, { cartItems: guestCart });
+          writeGuestCart({});
+          syncedTokenRef.current = token;
+          if (active) {
+            setCartItems(synced.cartItems ?? {});
+            const notices: string[] = [];
+            if (synced.skipped && synced.skipped.length > 0) {
+              notices.push(
+                `unavailable item(s) skipped: ${synced.skipped.join(', ')}`,
+              );
+            }
+            if (synced.clamped && synced.clamped.length > 0) {
+              notices.push(
+                `quantities adjusted to live stock: ${synced.clamped.join(', ')}`,
+              );
+            }
+            if (notices.length > 0) {
+              setSyncNotice(`Synced guest cart (${notices.join('; ')}).`);
+            }
           }
+          if (active) setLoading(false);
+          return;
+        } catch {
+          // Do not block login if guest cart sync fails transiently.
+          syncedTokenRef.current = token;
         }
-        writeGuestCart({});
-        if (active && skippedIds.length > 0) {
-          setSyncNotice(
-            `Synced your guest cart, except unavailable item(s): ${skippedIds.join(', ')}.`,
-          );
-        }
+      } else {
+        syncedTokenRef.current = token;
       }
 
-      syncedTokenRef.current = token;
       try {
         const res = await fetchCart(token);
         if (active) {
@@ -133,27 +166,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [token, authLoading]);
 
   const addToCart = useCallback(
-    async (productId: number, quantity = 1) => {
+    async (productId: number, quantity = 1, size?: string) => {
       if (!token) {
+        const key = buildCartKey(productId, size);
         setCartItems((prev) => {
-          const key = String(productId);
           const next = { ...prev, [key]: (prev[key] ?? 0) + quantity };
           writeGuestCart(next);
           return next;
         });
         return;
       }
-      const res = await addCartItem(token, { productId, quantity });
+      const res = await addCartItem(token, {
+        productId,
+        quantity,
+        ...(size ? { size } : {}),
+      });
       setCartItems(res.cartItems ?? {});
     },
     [token],
   );
 
   const decrementItem = useCallback(
-    async (productId: number) => {
+    async (cartKeyOrId: string | number, size?: string) => {
+      const key = resolveKey(cartKeyOrId, size);
       if (!token) {
         setCartItems((prev) => {
-          const key = String(productId);
           const current = prev[key] ?? 0;
           const next = { ...prev };
           if (current <= 1) {
@@ -166,24 +203,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
         });
         return;
       }
-      const res = await removeCartItem(token, productId, true);
+      const res = await removeCartItem(token, key, true);
       setCartItems(res.cartItems ?? {});
     },
     [token],
   );
 
   const removeItem = useCallback(
-    async (productId: number) => {
+    async (cartKeyOrId: string | number, size?: string) => {
+      const key = resolveKey(cartKeyOrId, size);
       if (!token) {
         setCartItems((prev) => {
           const next = { ...prev };
-          delete next[String(productId)];
+          delete next[key];
           writeGuestCart(next);
           return next;
         });
         return;
       }
-      const res = await removeCartItem(token, productId, false);
+      const res = await removeCartItem(token, key, false);
       setCartItems(res.cartItems ?? {});
     },
     [token],

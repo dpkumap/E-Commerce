@@ -56,3 +56,22 @@ export function validateProductImageFile(file) {
   }
   return null;
 }
+
+export function normalizeSizeClient(raw) {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+}
+
+export function findDuplicateSizes(variants) {
+  const counts = new Map();
+  for (const v of variants) {
+    const key = normalizeSizeClient(v.size);
+    if (!key) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .filter(([, count]) => count > 1)
+    .map(([size]) => size);
+}

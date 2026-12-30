@@ -20,9 +20,15 @@ import { QueryProductsDto } from './dto/query-products.dto';
 import { SemanticSearchDto } from './dto/semantic-search.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { deduplicateProductsByName } from './product-dedup';
+import { normalizeAndValidateVariants } from './product-variants.util';
 import { parseSearchQuery } from './search-query-parser';
 import { Counter, CounterDocument } from './schemas/counter.schema';
-import { Product, ProductDocument } from './schemas/product.schema';
+import {
+  Product,
+  ProductDocument,
+  ProductVariant,
+  SizeType,
+} from './schemas/product.schema';
 
 export interface SemanticSearchResultItem {
   _id: unknown;
@@ -38,6 +44,8 @@ export interface SemanticSearchResultItem {
   description?: string;
   tags?: string[];
   stock?: number;
+  sizeType?: SizeType;
+  variants?: ProductVariant[];
   score?: number | null;
 }
 
@@ -50,6 +58,8 @@ const SEARCHABLE_FIELDS: ReadonlyArray<keyof UpdateProductDto> = [
   'new_price',
   'description',
   'tags',
+  'variants',
+  'stock',
 ];
 
 @Injectable()
@@ -301,6 +311,8 @@ export class ProductsService implements OnModuleInit {
           description: 1,
           tags: 1,
           stock: 1,
+          sizeType: 1,
+          variants: 1,
           score: { $meta: 'vectorSearchScore' },
         },
       },
@@ -388,6 +400,14 @@ export class ProductsService implements OnModuleInit {
     const description = dto.description?.trim();
     const tags = dto.tags?.map((tag) => tag.trim()).filter(Boolean) ?? [];
 
+    let variants: ProductVariant[] = [];
+    let stock = dto.stock ?? 10;
+    if (Array.isArray(dto.variants) && dto.variants.length > 0) {
+      const checked = normalizeAndValidateVariants(dto.variants);
+      variants = checked.variants;
+      stock = checked.totalStock;
+    }
+
     const embedding = await this.tryGenerateProductEmbedding(
       id,
       {
@@ -396,6 +416,7 @@ export class ProductsService implements OnModuleInit {
         new_price: dto.new_price,
         description,
         tags,
+        variants,
       },
       'create',
     );
@@ -411,7 +432,9 @@ export class ProductsService implements OnModuleInit {
       available: dto.available ?? true,
       description,
       tags,
-      stock: dto.stock ?? 10,
+      stock,
+      ...(dto.sizeType ? { sizeType: dto.sizeType } : {}),
+      variants,
       ...(embedding ? { embedding } : {}),
     });
 
@@ -460,6 +483,29 @@ export class ProductsService implements OnModuleInit {
       ]);
     }
 
+    if (dto.variants !== undefined) {
+      if (dto.variants.length > 0) {
+        const checked = normalizeAndValidateVariants(dto.variants);
+        updatePayload.variants = checked.variants;
+        // Server always rolls up top-level stock from variants.
+        updatePayload.stock = checked.totalStock;
+      } else {
+        updatePayload.variants = [];
+        // Switching back to single-stock mode: accept explicit stock or keep existing value.
+        if (dto.stock !== undefined) {
+          updatePayload.stock = dto.stock;
+        } else {
+          delete updatePayload.stock;
+        }
+      }
+    } else if (
+      Array.isArray(existing.variants) &&
+      existing.variants.length > 0
+    ) {
+      // Never overwrite rolled-up variant stock when variants array is omitted.
+      delete updatePayload.stock;
+    }
+
     const shouldRefreshEmbedding = SEARCHABLE_FIELDS.some(
       (field) => dto[field] !== undefined,
     );
@@ -476,6 +522,9 @@ export class ProductsService implements OnModuleInit {
           (updatePayload.description as string | undefined) ??
           existing.description,
         tags: (updatePayload.tags as string[] | undefined) ?? existing.tags,
+        variants:
+          (updatePayload.variants as ProductVariant[] | undefined) ??
+          existing.variants,
       };
 
       const embedding = await this.tryGenerateProductEmbedding(

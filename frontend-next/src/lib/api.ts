@@ -3,6 +3,7 @@ import type {
   AddressesResponse,
   AuthResponse,
   CartResponse,
+  CartSyncResponse,
   ChangePasswordResponse,
   CheckoutResponse,
   Order,
@@ -289,7 +290,7 @@ export const fetchCart = (token: string) =>
 
 export const addCartItem = (
   token: string,
-  payload: { productId: number; quantity?: number },
+  payload: { productId: number; size?: string; quantity?: number },
 ) =>
   apiFetch<CartResponse>('/api/cart/items', {
     method: 'POST',
@@ -297,13 +298,26 @@ export const addCartItem = (
     token,
   });
 
+export const syncCartItems = (
+  token: string,
+  payload: {
+    items?: Array<{ productId: number; size?: string; quantity: number }>;
+    cartItems?: Record<string, number>;
+  },
+) =>
+  apiFetch<CartSyncResponse>('/api/cart/sync', {
+    method: 'POST',
+    body: payload,
+    token,
+  });
+
 export const removeCartItem = (
   token: string,
-  productId: number,
+  cartKey: string,
   decrement = false,
 ) =>
   apiFetch<CartResponse>(
-    `/api/cart/items/${productId}${decrement ? '?decrement=true' : ''}`,
+    `/api/cart/items/${encodeURIComponent(cartKey)}${decrement ? '?decrement=true' : ''}`,
     {
       method: 'DELETE',
       token,
@@ -315,7 +329,7 @@ export const checkoutOrder = (
   token: string,
   payload: {
     shippingAddress: ShippingAddress;
-    items?: Array<{ productId: number; quantity: number }>;
+    items?: Array<{ productId: number; size?: string; quantity: number }>;
   },
   idempotencyKey: string,
 ) =>

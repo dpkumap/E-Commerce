@@ -1,5 +1,19 @@
 export type ProductCategory = 'men' | 'women' | 'kid';
 
+export type SizeType =
+  | 'alpha'
+  | 'numeric'
+  | 'footwear'
+  | 'kids'
+  | 'one-size'
+  | 'none';
+
+export interface ProductVariant {
+  size: string;
+  stock: number;
+  sku?: string;
+}
+
 export interface Product {
   _id?: string;
   id: number;
@@ -14,6 +28,8 @@ export interface Product {
   description?: string;
   tags?: string[];
   stock: number;
+  sizeType?: SizeType;
+  variants?: ProductVariant[];
   score?: number | null;
 }
 
@@ -110,9 +126,30 @@ export interface WishlistSyncResponse extends WishlistResponse {
   skippedCount: number;
 }
 
+export interface EnrichedCartLine {
+  cartKey: string;
+  productId: number;
+  size?: string;
+  sku?: string;
+  name: string;
+  image: string;
+  category: string;
+  quantity: number;
+  unitPrice: number;
+  availableStock: number;
+  lineSubtotal: number;
+  available: boolean;
+}
+
 export interface CartResponse {
   success: boolean;
   cartItems: Record<string, number>;
+  items?: EnrichedCartLine[];
+}
+
+export interface CartSyncResponse extends CartResponse {
+  skipped?: string[];
+  clamped?: string[];
 }
 
 export interface ShippingAddress {
@@ -128,6 +165,8 @@ export interface ShippingAddress {
 
 export interface OrderItemSnapshot {
   productId: number;
+  size?: string;
+  sku?: string;
   name: string;
   image: string;
   category: ProductCategory;

@@ -2,17 +2,18 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { CheckCircle2, Heart, ShoppingBag, Trash2 } from 'lucide-react';
+import { CheckCircle2, Heart, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { StockBadge } from '@/components/StockBadge';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
+import { fetchProductById } from '@/lib/api';
 import {
   formatINR,
   getCategoryLabel,
   getDiscountPercent,
 } from '@/lib/format';
-import type { WishlistProduct } from '@/lib/types';
+import type { ProductVariant, WishlistProduct } from '@/lib/types';
 
 export function WishlistSection() {
   const { addToCart } = useCart();
@@ -24,6 +25,8 @@ export function WishlistSection() {
     removeWishlistItem,
   } = useWishlist();
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [sizePickerId, setSizePickerId] = useState<number | null>(null);
+  const [sizeOptions, setSizeOptions] = useState<ProductVariant[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -31,20 +34,54 @@ export function WishlistSection() {
     void refreshWishlist();
   }, [refreshWishlist]);
 
-  const handleMoveToCart = async (item: WishlistProduct) => {
-    if (!item.available || item.stock <= 0 || busyId === item.id) return;
+  const finishMove = async (item: WishlistProduct, size?: string) => {
     setBusyId(item.id);
     setNotice(null);
     setLocalError(null);
     try {
-      await addToCart(item.id, 1);
+      await addToCart(item.id, 1, size);
       await removeWishlistItem(item.id);
-      setNotice(`Moved "${item.name}" to your shopping bag.`);
+      setSizePickerId(null);
+      setSizeOptions([]);
+      setNotice(
+        `Moved "${item.name}"${size ? ` (Size ${size})` : ''} to your shopping bag.`,
+      );
     } catch (err) {
       setLocalError(
         err instanceof Error
           ? err.message
           : 'Could not move item to your shopping bag.',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMoveToCart = async (item: WishlistProduct) => {
+    if (!item.available || item.stock <= 0 || busyId === item.id) return;
+    setBusyId(item.id);
+    setNotice(null);
+    setLocalError(null);
+
+    try {
+      const live = await fetchProductById(item.id);
+      const variants = live.data?.variants ?? [];
+      if (variants.length > 0) {
+        const inStock = variants.filter((v) => v.stock > 0);
+        if (inStock.length === 0) {
+          setLocalError(`"${item.name}" is currently out of stock in all sizes.`);
+          return;
+        }
+        setSizePickerId(item.id);
+        setSizeOptions(inStock);
+        return;
+      }
+      await finishMove(item);
+    } catch (err) {
+      setLocalError(
+        err instanceof Error
+          ? err.message
+          : 'Could not check available sizes right now.',
       );
     } finally {
       setBusyId(null);
@@ -58,6 +95,10 @@ export function WishlistSection() {
     setLocalError(null);
     try {
       await removeWishlistItem(item.id);
+      if (sizePickerId === item.id) {
+        setSizePickerId(null);
+        setSizeOptions([]);
+      }
     } catch {
       // Error surfaced by WishlistContext
     } finally {
@@ -139,6 +180,7 @@ export function WishlistSection() {
             const discount = getDiscountPercent(item.old_price, item.new_price);
             const isOutOfStock = !item.available || item.stock <= 0;
             const busy = busyId === item.id;
+            const pickingSize = sizePickerId === item.id;
             return (
               <article
                 key={item.id}
@@ -191,31 +233,65 @@ export function WishlistSection() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 border-t border-[#E6E3DC] pt-3 dark:border-[#383838]">
-                    <button
-                      type="button"
-                      disabled={isOutOfStock || busy}
-                      onClick={() => void handleMoveToCart(item)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#1E1E1E] px-3 py-2 text-xs font-semibold text-[#F8F7F4] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#EFECE6] disabled:text-[#74706A] dark:bg-[#F5F3EF] dark:text-[#171717] dark:disabled:bg-[#2A2A2A] dark:disabled:text-[#AAA69E]"
-                    >
-                      <ShoppingBag className="h-3.5 w-3.5" />
-                      {isOutOfStock
-                        ? 'Out of Stock'
-                        : busy
-                          ? 'Moving…'
-                          : 'Move to Cart'}
-                    </button>
+                  {pickingSize ? (
+                    <div className="space-y-2 border-t border-[#E6E3DC] pt-3 dark:border-[#383838]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74706A] dark:text-[#AAA69E]">
+                          Select Size
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSizePickerId(null);
+                            setSizeOptions([]);
+                          }}
+                          aria-label="Cancel size selection"
+                          className="text-[#74706A] hover:text-[#1E1E1E] dark:text-[#AAA69E] dark:hover:text-[#F5F3EF]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {sizeOptions.map((opt) => (
+                          <button
+                            key={opt.size}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void finishMove(item, opt.size)}
+                            className="min-w-[38px] rounded-md border border-[#E6E3DC] bg-[#F8F7F4] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#1E1E1E] transition-colors hover:border-[#C9A227] hover:bg-[#171717] hover:text-[#F5F3EF] disabled:opacity-50 dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]"
+                          >
+                            {opt.size}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 border-t border-[#E6E3DC] pt-3 dark:border-[#383838]">
+                      <button
+                        type="button"
+                        disabled={isOutOfStock || busy}
+                        onClick={() => void handleMoveToCart(item)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#1E1E1E] px-3 py-2 text-xs font-semibold text-[#F8F7F4] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#EFECE6] disabled:text-[#74706A] dark:bg-[#F5F3EF] dark:text-[#171717] dark:disabled:bg-[#2A2A2A] dark:disabled:text-[#AAA69E]"
+                      >
+                        <ShoppingBag className="h-3.5 w-3.5" />
+                        {isOutOfStock
+                          ? 'Out of Stock'
+                          : busy
+                            ? 'Checking…'
+                            : 'Move to Cart'}
+                      </button>
 
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleRemove(item)}
-                      aria-label={`Remove ${item.name} from wishlist`}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E6E3DC] text-[#74706A] transition-colors hover:border-[#B42318] hover:text-[#B42318] disabled:opacity-40 dark:border-[#383838] dark:text-[#AAA69E] dark:hover:border-[#F87171] dark:hover:text-[#F87171]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleRemove(item)}
+                        aria-label={`Remove ${item.name} from wishlist`}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E6E3DC] text-[#74706A] transition-colors hover:border-[#B42318] hover:text-[#B42318] disabled:opacity-40 dark:border-[#383838] dark:text-[#AAA69E] dark:hover:border-[#F87171] dark:hover:text-[#F87171]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </article>
             );
