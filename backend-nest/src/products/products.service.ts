@@ -15,6 +15,7 @@ import {
   ProductEmbeddingInput,
 } from '../embeddings/product-embedding-text';
 import { RedisService } from '../redis/redis.service';
+import { CatalogQueryDto, CatalogSortMode } from './dto/catalog-query.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { SemanticSearchDto } from './dto/semantic-search.dto';
@@ -182,9 +183,66 @@ export class ProductsService implements OnModuleInit {
   }
 
   async findAll(query: QueryProductsDto) {
-    const filter = query.category ? { category: query.category } : {};
+    const filter: Record<string, unknown> = {};
+    if (query.category) filter.category = query.category;
+    if (typeof query.available === 'boolean') {
+      filter.available = query.available;
+    }
+    if (Array.isArray(query.ids) && query.ids.length > 0) {
+      filter.id = { $in: query.ids };
+    }
     const list = await this.productModel.find(filter).sort({ date: -1 }).lean();
     return list.map((p) => this.withNormalizedGallery(p));
+  }
+
+  async findCatalogPage(query: CatalogQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 12;
+    const sortMode: CatalogSortMode = query.sort ?? 'newest';
+    const skip = (page - 1) * limit;
+
+    const filter: Record<string, unknown> = {
+      available: typeof query.available === 'boolean' ? query.available : true,
+    };
+    if (query.category) {
+      filter.category = query.category;
+    }
+
+    const sortSpec: Record<string, 1 | -1> =
+      sortMode === 'price-asc'
+        ? { new_price: 1, date: -1 }
+        : sortMode === 'price-desc'
+          ? { new_price: -1, date: -1 }
+          : { date: -1, id: -1 };
+
+    const [list, total, cheapest] = await Promise.all([
+      this.productModel
+        .find(filter)
+        .select('-embedding -description')
+        .sort(sortSpec)
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      this.productModel.countDocuments(filter),
+      this.productModel
+        .findOne(filter)
+        .sort({ new_price: 1 })
+        .select({ new_price: 1, _id: 0 })
+        .lean(),
+    ]);
+
+    const items = list.map((p) => this.withNormalizedGallery(p));
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+    return {
+      items,
+      page,
+      limit,
+      total,
+      totalPages,
+      hasMore: page < totalPages,
+      minPrice: cheapest ? cheapest.new_price : null,
+    };
   }
 
   async findNewCollections() {

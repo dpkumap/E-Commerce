@@ -33,6 +33,18 @@ export interface Product {
   score?: number | null;
 }
 
+export type CatalogSortMode = 'newest' | 'price-asc' | 'price-desc';
+
+export interface PaginatedCatalogResponse {
+  items: Product[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasMore: boolean;
+  minPrice: number | null;
+}
+
 export interface SemanticSearchAppliedFilters {
   category?: ProductCategory;
   minPrice?: number;

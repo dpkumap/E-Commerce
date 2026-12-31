@@ -4,10 +4,12 @@ import type {
   AuthResponse,
   CartResponse,
   CartSyncResponse,
+  CatalogSortMode,
   ChangePasswordResponse,
   CheckoutResponse,
   Order,
   OrdersListResponse,
+  PaginatedCatalogResponse,
   Product,
   ProductCategory,
   ProfileResponse,
@@ -160,6 +162,51 @@ export const fetchProducts = (category?: ProductCategory) =>
   apiFetch<Product[]>(
     category ? `/api/products?category=${category}` : '/api/products',
   );
+
+export const fetchProductsByIds = (ids: number[]) => {
+  const uniqueIds = Array.from(
+    new Set(ids.filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 50);
+  if (uniqueIds.length === 0) {
+    return Promise.resolve<Product[]>([]);
+  }
+  return apiFetch<Product[]>(`/api/products?ids=${uniqueIds.join(',')}`);
+};
+
+export interface CatalogFetchParams {
+  category?: ProductCategory;
+  available?: boolean;
+  sort?: CatalogSortMode;
+  page?: number;
+  limit?: number;
+}
+
+function buildCatalogQuery(params: CatalogFetchParams): string {
+  const sp = new URLSearchParams();
+  if (params.category) sp.set('category', params.category);
+  if (typeof params.available === 'boolean') {
+    sp.set('available', String(params.available));
+  }
+  if (params.sort) sp.set('sort', params.sort);
+  if (params.page !== undefined) sp.set('page', String(params.page));
+  if (params.limit !== undefined) sp.set('limit', String(params.limit));
+  const qs = sp.toString();
+  return qs ? `/api/products/catalog?${qs}` : '/api/products/catalog';
+}
+
+export const fetchCatalogPage = (params: CatalogFetchParams) =>
+  apiFetch<PaginatedCatalogResponse>(buildCatalogQuery(params));
+
+export const safeServerFetchCatalog = (params: CatalogFetchParams) =>
+  safeServerFetch<PaginatedCatalogResponse>(buildCatalogQuery(params), {
+    items: [],
+    page: params.page ?? 1,
+    limit: params.limit ?? 12,
+    total: 0,
+    totalPages: 0,
+    hasMore: false,
+    minPrice: null,
+  });
 
 export const fetchNewCollections = () =>
   safeServerFetch<Product[]>('/api/products/new-collections', []);

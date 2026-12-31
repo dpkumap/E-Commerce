@@ -13,6 +13,7 @@ import {
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { CatalogQueryDto } from './dto/catalog-query.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { SemanticSearchDto } from './dto/semantic-search.dto';
@@ -29,6 +30,11 @@ export class ProductsController {
   }
 
   // Static routes MUST be declared before parameterized `:id` routes.
+  @Get('catalog')
+  findCatalog(@Query() query: CatalogQueryDto) {
+    return this.productsService.findCatalogPage(query);
+  }
+
   @Get('new-collections')
   findNewCollections() {
     return this.productsService.findNewCollections();

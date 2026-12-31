@@ -17,7 +17,7 @@ import { useCart } from '@/context/CartContext';
 import {
   ApiError,
   checkoutOrder,
-  fetchProducts,
+  fetchProductsByIds,
   verifyOrderPayment,
 } from '@/lib/api';
 import { parseCartKey } from '@/lib/cart-key';
@@ -97,9 +97,24 @@ export default function CheckoutPage() {
     }
   }, [user, savedAddresses, applySavedAddress, address.fullName]);
 
+  const cartProductIdsKey = useMemo(() => {
+    const ids = new Set<number>();
+    for (const [rawKey, qty] of Object.entries(cartItems)) {
+      if (qty <= 0) continue;
+      const parsed = parseCartKey(rawKey);
+      if (parsed) ids.add(parsed.productId);
+    }
+    return Array.from(ids).sort((a, b) => a - b).join(',');
+  }, [cartItems]);
+
   useEffect(() => {
+    if (!cartProductIdsKey) {
+      setProducts([]);
+      return;
+    }
+    const ids = cartProductIdsKey.split(',').map(Number);
     let active = true;
-    fetchProducts()
+    fetchProductsByIds(ids)
       .then((list) => {
         if (active) setProducts(list);
       })
@@ -109,7 +124,7 @@ export default function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [cartProductIdsKey]);
 
   const lineItems = useMemo(() => {
     const byId = new Map<number, Product>(products.map((p) => [p.id, p]));

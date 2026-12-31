@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { StockBadge } from '@/components/StockBadge';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
-import { fetchProducts } from '@/lib/api';
+import { fetchProductsByIds } from '@/lib/api';
 import { parseCartKey } from '@/lib/cart-key';
 import { formatINR, getCategoryLabel } from '@/lib/format';
 import type { Product } from '@/lib/types';
@@ -20,9 +20,27 @@ export default function CartPage() {
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const cartProductIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const [rawKey, qty] of Object.entries(cartItems)) {
+      if (qty <= 0) continue;
+      const parsed = parseCartKey(rawKey);
+      if (parsed) ids.add(parsed.productId);
+    }
+    return Array.from(ids).sort((a, b) => a - b);
+  }, [cartItems]);
+  const cartProductIdsKey = cartProductIds.join(',');
+
   useEffect(() => {
+    if (!cartProductIdsKey) {
+      setProducts([]);
+      setLoadingProducts(false);
+      return;
+    }
+    const ids = cartProductIdsKey.split(',').map(Number);
     let active = true;
-    fetchProducts()
+    setLoadingProducts(true);
+    fetchProductsByIds(ids)
       .then((list) => {
         if (active) setProducts(list);
       })
@@ -35,7 +53,7 @@ export default function CartPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [cartProductIdsKey]);
 
   const lineItems = useMemo(() => {
     const byId = new Map<number, Product>(products.map((p) => [p.id, p]));

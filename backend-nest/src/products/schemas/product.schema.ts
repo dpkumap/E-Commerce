@@ -77,5 +77,7 @@ export class Product {
 export const ProductSchema = SchemaFactory.createForClass(Product);
 
 ProductSchema.index({ category: 1, available: 1 });
+ProductSchema.index({ category: 1, available: 1, date: -1 });
+ProductSchema.index({ category: 1, available: 1, new_price: 1 });
 ProductSchema.index({ new_price: 1 });
 ProductSchema.index({ date: -1 });
