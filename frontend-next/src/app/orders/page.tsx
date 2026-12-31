@@ -162,6 +162,13 @@ export default function OrdersPage() {
                   Placed {formatDateTime(order.createdAt)} &bull;{' '}
                   {order.items.length}{' '}
                   {order.items.length === 1 ? 'item' : 'items'}
+                  {(() => {
+                    const sizes = order.items
+                      .map((it) => it.size)
+                      .filter(Boolean) as string[];
+                    if (sizes.length === 0) return '';
+                    return ` · ${sizes.length === 1 ? 'Size' : 'Sizes'}: ${sizes.join(', ')}`;
+                  })()}
                 </p>
               </Link>
               <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-2">

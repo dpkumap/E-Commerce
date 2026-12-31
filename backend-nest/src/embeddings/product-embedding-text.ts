@@ -1,4 +1,5 @@
 import { ProductCategory } from '../products/schemas/product.schema';
+import { getInStockSizes } from '../products/product-variants.util';
 
 export interface ProductEmbeddingInput {
   name: string;
@@ -6,6 +7,7 @@ export interface ProductEmbeddingInput {
   new_price: number;
   description?: string;
   tags?: string[];
+  variants?: ReadonlyArray<{ size: string; stock: number }>;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -44,6 +46,11 @@ export function buildProductEmbeddingText(
     .filter(Boolean);
   if (cleanTags.length > 0) {
     parts.push(`Tags: ${cleanTags.join(', ')}`);
+  }
+
+  const inStockSizes = getInStockSizes(product.variants);
+  if (inStockSizes.length > 0) {
+    parts.push(`Available sizes: ${inStockSizes.join(', ')}`);
   }
 
   return parts.join('\n');

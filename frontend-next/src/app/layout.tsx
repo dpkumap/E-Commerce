@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { AiChatDrawer } from '@/components/AiChatDrawer';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
+import { QueryProvider } from '@/components/QueryProvider';
 import { AuthProvider } from '@/context/AuthContext';
 import { CartProvider } from '@/context/CartContext';
 import { WishlistProvider } from '@/context/WishlistContext';
@@ -54,16 +55,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="flex min-h-screen flex-col bg-[#F8F7F4] font-body text-[#1E1E1E] antialiased selection:bg-[#C9A227] selection:text-[#1E1E1E] dark:bg-[#171717] dark:text-[#F5F3EF]">
-        <AuthProvider>
-          <CartProvider>
-            <WishlistProvider>
-              <Navbar />
-              <main className="flex-1">{children}</main>
-              <Footer />
-              <AiChatDrawer />
-            </WishlistProvider>
-          </CartProvider>
-        </AuthProvider>
+        <QueryProvider>
+          <AuthProvider>
+            <CartProvider>
+              <WishlistProvider>
+                <Navbar />
+                <main className="flex-1">{children}</main>
+                <Footer />
+                <AiChatDrawer />
+              </WishlistProvider>
+            </CartProvider>
+          </AuthProvider>
+        </QueryProvider>
       </body>
     </html>
   );

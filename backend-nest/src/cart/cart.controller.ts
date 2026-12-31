@@ -3,8 +3,9 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   Query,
   UseGuards,
@@ -14,6 +15,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AuthenticatedUser } from '../common/interfaces/auth.interface';
 import { CartService } from './cart.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
+import { SyncCartDto } from './dto/sync-cart.dto';
 
 @Controller('cart')
 @UseGuards(JwtAuthGuard)
@@ -33,13 +35,28 @@ export class CartController {
     return this.cartService.addItem(user.userId, dto);
   }
 
-  @Delete('items/:productId')
+  @Post('sync')
+  @HttpCode(HttpStatus.OK)
+  syncCart(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: SyncCartDto,
+  ) {
+    return this.cartService.syncCart(user.userId, dto);
+  }
+
+  @Delete('items/:cartKey')
   removeItem(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('productId', ParseIntPipe) productId: number,
+    @Param('cartKey') cartKey: string,
     @Query('decrement') decrement?: string,
+    @Query('size') size?: string,
   ) {
     const shouldDecrement = decrement === 'true';
-    return this.cartService.removeItem(user.userId, productId, shouldDecrement);
+    return this.cartService.removeItem(
+      user.userId,
+      cartKey,
+      shouldDecrement,
+      size,
+    );
   }
 }

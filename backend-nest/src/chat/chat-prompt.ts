@@ -11,6 +11,7 @@ export interface RetrievedProduct {
   stock?: number;
   description?: string;
   tags?: string[];
+  variants?: ReadonlyArray<{ size: string; stock: number }>;
   score?: number;
 }
 
@@ -93,6 +94,14 @@ export function buildRetrievedContextBlock(
     }
     if (Array.isArray(p.tags) && p.tags.length > 0) {
       lines.push(`   Tags: ${p.tags.join(', ')}`);
+    }
+    if (Array.isArray(p.variants) && p.variants.length > 0) {
+      const inStockSizes = p.variants
+        .filter((v) => v.stock > 0)
+        .map((v) => v.size);
+      if (inStockSizes.length > 0) {
+        lines.push(`   Available sizes: ${inStockSizes.join(', ')}`);
+      }
     }
     return lines.join('\n');
   });

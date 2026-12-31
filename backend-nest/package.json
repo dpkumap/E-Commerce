@@ -13,9 +13,11 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/__tests__/variants.spec.ts src/__tests__/garment-hybrid-ranker.spec.ts",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "backfill:embeddings": "tsx src/scripts/backfill-embeddings.ts",
-    "backfill:stock": "tsx src/scripts/backfill-stock.ts"
+    "backfill:stock": "tsx src/scripts/backfill-stock.ts",
+    "seed:capsule": "tsx src/scripts/seed-capsule.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

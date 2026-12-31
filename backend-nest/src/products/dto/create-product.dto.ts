@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -12,11 +12,37 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import {
   PRODUCT_CATEGORIES,
   ProductCategory,
+  SIZE_TYPES,
+  SizeType,
 } from '../schemas/product.schema';
+
+export class ProductVariantDto {
+  @Transform(({ value }) =>
+    typeof value === 'string'
+      ? value.trim().replace(/\s+/g, ' ').toUpperCase()
+      : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(20)
+  size: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  stock: number;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(40)
+  sku?: string;
+}
 
 export class CreateProductDto {
   @IsString()
@@ -71,4 +97,15 @@ export class CreateProductDto {
   @IsInt()
   @Min(0)
   stock?: number;
+
+  @IsOptional()
+  @IsIn(SIZE_TYPES)
+  sizeType?: SizeType;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ProductVariantDto)
+  variants?: ProductVariantDto[];
 }

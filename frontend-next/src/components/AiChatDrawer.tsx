@@ -14,11 +14,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
 import { formatINR } from '@/lib/format';
 import { streamChat } from '@/lib/sse';
-import type {
-  ChatHistoryTurn,
-  ChatSourceSummary,
-  ProductCategory,
-} from '@/lib/types';
+import type { ChatHistoryTurn, ChatSourceSummary } from '@/lib/types';
 import { StockBadge } from './StockBadge';
 
 interface UiMessage {
@@ -34,9 +30,15 @@ interface UiMessage {
 const STATIC_GREETING: UiMessage = {
   id: 'greeting',
   role: 'model',
-  text: 'Hi! I’m the CrownMode AI shopping assistant. Ask me for outfits by style, category, or budget in ₹ — for example, “bomber jackets for men under 1500”.',
+  text: 'Hi! I’m the CrownMode AI shopping assistant. Ask me for outfits by style, category, or budget in ₹ — for example, “linen shirt for men under 2500”.',
   isGreeting: true,
 };
+
+const STARTER_PROMPTS = [
+  'Wedding outfit for men',
+  'Linen dress under ₹3,500',
+  'Kids festive kurta',
+];
 
 function makeId(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -49,8 +51,6 @@ export function AiChatDrawer() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<UiMessage[]>([STATIC_GREETING]);
   const [input, setInput] = useState('');
-  const [category, setCategory] = useState<ProductCategory | ''>('');
-  const [maxPrice, setMaxPrice] = useState('');
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -86,9 +86,8 @@ export function AiChatDrawer() {
     setMessages([STATIC_GREETING]);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = input.trim();
+  const sendPrompt = async (rawPrompt: string) => {
+    const trimmed = rawPrompt.trim();
     if (!trimmed || streaming) return;
 
     // Exclude static UI greeting and error-only placeholders from history sent to backend.
@@ -119,20 +118,11 @@ export function AiChatDrawer() {
     const controller = new AbortController();
     abortRef.current = controller;
 
-    const parsedMaxPrice = maxPrice.trim() ? Number(maxPrice) : undefined;
-
     try {
       await streamChat(
         {
           message: trimmed,
           history,
-          category: category || undefined,
-          maxPrice:
-            parsedMaxPrice !== undefined &&
-            Number.isFinite(parsedMaxPrice) &&
-            parsedMaxPrice >= 0
-              ? parsedMaxPrice
-              : undefined,
           token,
           signal: controller.signal,
         },
@@ -203,6 +193,11 @@ export function AiChatDrawer() {
     }
   };
 
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void sendPrompt(input);
+  };
+
   return (
     <>
       {/* Floating launcher */}
@@ -233,8 +228,8 @@ export function AiChatDrawer() {
             aria-label="CrownMode AI Shopping Assistant"
             className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-full flex-col border-l border-[#E6E3DC] bg-[#F8F7F4] sm:w-[440px] dark:border-[#383838] dark:bg-[#171717]"
           >
-            {/* Compact Editorial Drawer Header + Quick Filters */}
-            <div className="flex flex-col gap-3 border-b border-[#E6E3DC] bg-white px-5 py-4 dark:border-[#383838] dark:bg-[#222222]">
+            {/* Clean Minimal Drawer Header */}
+            <div className="border-b border-[#E6E3DC] bg-white px-5 py-4 dark:border-[#383838] dark:bg-[#222222]">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#171717] text-[#C9A227] dark:bg-[#2A2A2A] dark:text-[#D4B13E]">
@@ -268,70 +263,6 @@ export function AiChatDrawer() {
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-              </div>
-
-              {/* Quick Filter Pills */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(['men', 'women', 'kid'] as const).map((cat) => {
-                  const active = category === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCategory(active ? '' : cat)}
-                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide transition-colors ${
-                        active
-                          ? 'border-[#C9A227] bg-[#171717] text-[#F5F3EF] dark:bg-[#C9A227] dark:text-[#1E1E1E]'
-                          : 'border-[#E6E3DC] bg-[#F8F7F4] text-[#1E1E1E] hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]'
-                      }`}
-                    >
-                      {cat === 'kid' ? 'Kids' : cat === 'men' ? 'Men' : 'Women'}
-                    </button>
-                  );
-                })}
-                {['1500', '2000', '3000'].map((budget) => {
-                  const active = maxPrice === budget;
-                  return (
-                    <button
-                      key={budget}
-                      type="button"
-                      onClick={() => setMaxPrice(active ? '' : budget)}
-                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold tabular-nums transition-colors ${
-                        active
-                          ? 'border-[#C9A227] bg-[#171717] text-[#F5F3EF] dark:bg-[#C9A227] dark:text-[#1E1E1E]'
-                          : 'border-[#E6E3DC] bg-[#F8F7F4] text-[#1E1E1E] hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]'
-                      }`}
-                    >
-                      Under {formatINR(Number(budget))}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Exact Category & Custom Max Price Controls */}
-              <div className="flex items-center gap-2">
-                <select
-                  value={category}
-                  onChange={(e) =>
-                    setCategory(e.target.value as ProductCategory | '')
-                  }
-                  aria-label="Filter category"
-                  className="rounded-lg border border-[#E6E3DC] bg-[#F8F7F4] px-2.5 py-1.5 text-xs font-medium text-[#1E1E1E] outline-none transition-colors focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:focus:border-[#D4B13E]"
-                >
-                  <option value="">All Categories</option>
-                  <option value="men">Men</option>
-                  <option value="women">Women</option>
-                  <option value="kid">Kids</option>
-                </select>
-                <input
-                  type="number"
-                  min={0}
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(e.target.value)}
-                  placeholder="Max price ₹"
-                  aria-label="Maximum price in INR"
-                  className="w-32 rounded-lg border border-[#E6E3DC] bg-[#F8F7F4] px-2.5 py-1.5 text-xs text-[#1E1E1E] placeholder:text-[#74706A] tabular-nums outline-none transition-colors focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#171717] dark:text-[#F5F3EF] dark:placeholder:text-[#AAA69E] dark:focus:border-[#D4B13E]"
-                />
               </div>
             </div>
 
@@ -412,6 +343,20 @@ export function AiChatDrawer() {
                   </div>
                 );
               })}
+              {messages.length === 1 && !streaming && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {STARTER_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => void sendPrompt(prompt)}
+                      className="rounded-full border border-[#E6E3DC] bg-white px-3.5 py-1.5 text-xs font-medium text-[#1E1E1E] transition-colors hover:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:border-[#D4B13E]"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div ref={endRef} />
             </div>
 

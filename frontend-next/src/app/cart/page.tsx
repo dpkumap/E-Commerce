@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { StockBadge } from '@/components/StockBadge';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
-import { fetchProducts } from '@/lib/api';
+import { fetchProductsByIds } from '@/lib/api';
+import { parseCartKey } from '@/lib/cart-key';
 import { formatINR, getCategoryLabel } from '@/lib/format';
 import type { Product } from '@/lib/types';
 
@@ -19,9 +20,27 @@ export default function CartPage() {
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const cartProductIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const [rawKey, qty] of Object.entries(cartItems)) {
+      if (qty <= 0) continue;
+      const parsed = parseCartKey(rawKey);
+      if (parsed) ids.add(parsed.productId);
+    }
+    return Array.from(ids).sort((a, b) => a - b);
+  }, [cartItems]);
+  const cartProductIdsKey = cartProductIds.join(',');
+
   useEffect(() => {
+    if (!cartProductIdsKey) {
+      setProducts([]);
+      setLoadingProducts(false);
+      return;
+    }
+    const ids = cartProductIdsKey.split(',').map(Number);
     let active = true;
-    fetchProducts()
+    setLoadingProducts(true);
+    fetchProductsByIds(ids)
       .then((list) => {
         if (active) setProducts(list);
       })
@@ -34,19 +53,31 @@ export default function CartPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [cartProductIdsKey]);
 
   const lineItems = useMemo(() => {
     const byId = new Map<number, Product>(products.map((p) => [p.id, p]));
     return Object.entries(cartItems)
       .filter(([, qty]) => qty > 0)
-      .map(([rawId, qty]) => {
-        const productId = Number(rawId);
-        return {
-          productId,
-          quantity: qty,
-          product: byId.get(productId) ?? null,
-        };
+      .flatMap(([rawKey, qty]) => {
+        const parsed = parseCartKey(rawKey);
+        if (!parsed) return [];
+        const product = byId.get(parsed.productId) ?? null;
+        const variant =
+          parsed.size && product?.variants
+            ? product.variants.find((v) => v.size === parsed.size)
+            : undefined;
+        return [
+          {
+            cartKey: rawKey,
+            productId: parsed.productId,
+            size: parsed.size,
+            sku: variant?.sku,
+            quantity: qty,
+            availableStock: variant ? variant.stock : (product?.stock ?? 0),
+            product,
+          },
+        ];
       });
   }, [cartItems, products]);
 
@@ -134,9 +165,9 @@ export default function CartPage() {
         <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
           {/* Line Items */}
           <div className="min-w-0 space-y-4 lg:col-span-8">
-            {lineItems.map(({ productId, quantity, product }) => (
+            {lineItems.map(({ cartKey, productId, size, sku, quantity, availableStock, product }) => (
               <article
-                key={productId}
+                key={cartKey}
                 className="flex gap-4 rounded-xl border border-[#E6E3DC] bg-white p-4 sm:gap-5 sm:p-5 dark:border-[#383838] dark:bg-[#222222]"
               >
                 <Link
@@ -168,10 +199,16 @@ export default function CartPage() {
                       >
                         {product ? product.name : `Product #${productId}`}
                       </Link>
+                      {size && (
+                        <p className="font-mono text-[11px] font-semibold text-[#74706A] dark:text-[#AAA69E]">
+                          Size: {size}
+                          {sku ? ` · ${sku}` : ''}
+                        </p>
+                      )}
                       {product && (
                         <div className="mt-1 flex flex-wrap items-center gap-2">
                           <StockBadge
-                            stock={product.stock}
+                            stock={availableStock}
                             available={product.available}
                           />
                         </div>
@@ -196,7 +233,7 @@ export default function CartPage() {
                     <div className="inline-flex items-center rounded-lg border border-[#E6E3DC] bg-[#F8F7F4] dark:border-[#383838] dark:bg-[#171717]">
                       <button
                         type="button"
-                        onClick={() => void decrementItem(productId)}
+                        onClick={() => void decrementItem(cartKey)}
                         aria-label="Decrease quantity"
                         className="flex h-9 w-9 items-center justify-center text-[#1E1E1E] transition-colors hover:text-[#C9A227] dark:text-[#F5F3EF] dark:hover:text-[#D4B13E]"
                       >
@@ -207,9 +244,10 @@ export default function CartPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => void addToCart(productId, 1)}
+                        disabled={product ? quantity >= availableStock : false}
+                        onClick={() => void addToCart(productId, 1, size)}
                         aria-label="Increase quantity"
-                        className="flex h-9 w-9 items-center justify-center text-[#1E1E1E] transition-colors hover:text-[#C9A227] dark:text-[#F5F3EF] dark:hover:text-[#D4B13E]"
+                        className="flex h-9 w-9 items-center justify-center text-[#1E1E1E] transition-colors hover:text-[#C9A227] disabled:opacity-30 dark:text-[#F5F3EF] dark:hover:text-[#D4B13E]"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -217,8 +255,8 @@ export default function CartPage() {
 
                     <button
                       type="button"
-                      onClick={() => void removeItem(productId)}
-                      aria-label={`Remove product ${productId}`}
+                      onClick={() => void removeItem(cartKey)}
+                      aria-label={`Remove product ${productId}${size ? ` size ${size}` : ''}`}
                       className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#74706A] transition-colors hover:text-[#B42318] dark:text-[#AAA69E] dark:hover:text-[#F87171]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

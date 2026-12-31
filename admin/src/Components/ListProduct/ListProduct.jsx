@@ -140,9 +140,29 @@ const ListProduct = () => {
                       <strong>{formatINR(product.new_price)}</strong>
                     </td>
                     <td>
-                      <span className={`badge ${badge.className}`}>
-                        {badge.label}
-                      </span>
+                      {Array.isArray(product.variants) &&
+                      product.variants.length > 0 ? (
+                        <div className="variant-stock-pills">
+                          {product.variants.map((v) => (
+                            <span
+                              key={v.size}
+                              className={`variant-stock-pill ${
+                                v.stock <= 0
+                                  ? 'zero'
+                                  : v.stock <= 5
+                                    ? 'low'
+                                    : ''
+                              }`}
+                            >
+                              {v.size}:{v.stock}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className={`badge ${badge.className}`}>
+                          {badge.label}
+                        </span>
+                      )}
                     </td>
                     <td>
                       <div className="row-actions">

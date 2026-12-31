@@ -17,9 +17,10 @@ import { useCart } from '@/context/CartContext';
 import {
   ApiError,
   checkoutOrder,
-  fetchProducts,
+  fetchProductsByIds,
   verifyOrderPayment,
 } from '@/lib/api';
+import { parseCartKey } from '@/lib/cart-key';
 import { formatINR } from '@/lib/format';
 import { loadRazorpayScript } from '@/lib/razorpay';
 import type { Product, SavedAddress, ShippingAddress } from '@/lib/types';
@@ -96,9 +97,24 @@ export default function CheckoutPage() {
     }
   }, [user, savedAddresses, applySavedAddress, address.fullName]);
 
+  const cartProductIdsKey = useMemo(() => {
+    const ids = new Set<number>();
+    for (const [rawKey, qty] of Object.entries(cartItems)) {
+      if (qty <= 0) continue;
+      const parsed = parseCartKey(rawKey);
+      if (parsed) ids.add(parsed.productId);
+    }
+    return Array.from(ids).sort((a, b) => a - b).join(',');
+  }, [cartItems]);
+
   useEffect(() => {
+    if (!cartProductIdsKey) {
+      setProducts([]);
+      return;
+    }
+    const ids = cartProductIdsKey.split(',').map(Number);
     let active = true;
-    fetchProducts()
+    fetchProductsByIds(ids)
       .then((list) => {
         if (active) setProducts(list);
       })
@@ -108,17 +124,31 @@ export default function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [cartProductIdsKey]);
 
   const lineItems = useMemo(() => {
     const byId = new Map<number, Product>(products.map((p) => [p.id, p]));
     return Object.entries(cartItems)
       .filter(([, qty]) => qty > 0)
-      .map(([rawId, qty]) => ({
-        productId: Number(rawId),
-        quantity: qty,
-        product: byId.get(Number(rawId)) ?? null,
-      }));
+      .flatMap(([rawKey, qty]) => {
+        const parsed = parseCartKey(rawKey);
+        if (!parsed) return [];
+        const product = byId.get(parsed.productId) ?? null;
+        const variant =
+          parsed.size && product?.variants
+            ? product.variants.find((v) => v.size === parsed.size)
+            : undefined;
+        return [
+          {
+            cartKey: rawKey,
+            productId: parsed.productId,
+            size: parsed.size,
+            sku: variant?.sku,
+            quantity: qty,
+            product,
+          },
+        ];
+      });
   }, [cartItems, products]);
 
   const subtotal = useMemo(
@@ -177,6 +207,7 @@ export default function CheckoutPage() {
           shippingAddress: cleanAddress,
           items: lineItems.map((l) => ({
             productId: l.productId,
+            ...(l.size ? { size: l.size } : {}),
             quantity: l.quantity,
           })),
         },
@@ -376,6 +407,7 @@ export default function CheckoutPage() {
       <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
         {/* Address form */}
         <form
+          id="checkout-form"
           onSubmit={handleSubmit}
           className="min-w-0 space-y-5 rounded-xl border border-[#E6E3DC] bg-white p-5 sm:p-8 lg:col-span-7 dark:border-[#383838] dark:bg-[#222222]"
         >
@@ -557,21 +589,6 @@ export default function CheckoutPage() {
               />
             </div>
           </div>
-
-          <button
-            type="submit"
-            disabled={submitting || lineItems.length === 0}
-            className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1E1E1E] px-8 py-3.5 text-sm font-semibold tracking-wide text-[#F8F7F4] transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-[#F5F3EF] dark:text-[#171717]"
-          >
-            <ShieldCheck className="h-4 w-4 text-[#C9A227]" />
-            {submitting
-              ? 'Processing Checkout…'
-              : `Pay ${formatINR(subtotal)} with Razorpay`}
-          </button>
-          <p className="text-center text-[11px] text-[#74706A] dark:text-[#AAA69E]">
-            Protected by atomic stock reservation, idempotency keys &amp;
-            server-side pricing.
-          </p>
         </form>
 
         {/* Sticky Read-Only Summary */}
@@ -586,9 +603,9 @@ export default function CheckoutPage() {
           </div>
 
           <div className="mt-4 space-y-3.5">
-            {lineItems.map(({ productId, quantity, product }) => (
+            {lineItems.map(({ cartKey, productId, size, sku, quantity, product }) => (
               <div
-                key={productId}
+                key={cartKey}
                 className="flex min-w-0 items-center gap-3 text-sm"
               >
                 <div className="relative aspect-[3/4] w-12 shrink-0 overflow-hidden rounded-sm bg-[#EFECE6] dark:bg-[#2A2A2A]">
@@ -607,6 +624,7 @@ export default function CheckoutPage() {
                     {product ? product.name : `Product #${productId}`}
                   </p>
                   <p className="text-xs text-[#74706A] tabular-nums dark:text-[#AAA69E]">
+                    {size ? `Size: ${size}${sku ? ` · ${sku}` : ''} · ` : ''}
                     Qty: {quantity}
                   </p>
                 </div>
@@ -642,6 +660,22 @@ export default function CheckoutPage() {
               {formatINR(subtotal)}
             </span>
           </div>
+
+          <button
+            type="submit"
+            form="checkout-form"
+            disabled={submitting || lineItems.length === 0}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1E1E1E] px-8 py-3.5 text-sm font-semibold tracking-wide text-[#F8F7F4] transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-[#F5F3EF] dark:text-[#171717]"
+          >
+            <ShieldCheck className="h-4 w-4 text-[#C9A227]" />
+            {submitting
+              ? 'Processing Checkout…'
+              : `Pay ${formatINR(subtotal)} with Razorpay`}
+          </button>
+          <p className="mt-2.5 text-center text-[11px] text-[#74706A] dark:text-[#AAA69E]">
+            Protected by atomic stock reservation, idempotency keys &amp;
+            server-side pricing.
+          </p>
 
           {pendingOrderId && (
             <Link

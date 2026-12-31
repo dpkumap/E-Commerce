@@ -3,13 +3,17 @@ import type {
   AddressesResponse,
   AuthResponse,
   CartResponse,
+  CartSyncResponse,
+  CatalogSortMode,
   ChangePasswordResponse,
   CheckoutResponse,
   Order,
   OrdersListResponse,
+  PaginatedCatalogResponse,
   Product,
   ProductCategory,
   ProfileResponse,
+  SearchSuggestionsResponse,
   SemanticSearchResponse,
   ShippingAddress,
   VerifyPaymentResponse,
@@ -160,6 +164,51 @@ export const fetchProducts = (category?: ProductCategory) =>
     category ? `/api/products?category=${category}` : '/api/products',
   );
 
+export const fetchProductsByIds = (ids: number[]) => {
+  const uniqueIds = Array.from(
+    new Set(ids.filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 50);
+  if (uniqueIds.length === 0) {
+    return Promise.resolve<Product[]>([]);
+  }
+  return apiFetch<Product[]>(`/api/products?ids=${uniqueIds.join(',')}`);
+};
+
+export interface CatalogFetchParams {
+  category?: ProductCategory;
+  available?: boolean;
+  sort?: CatalogSortMode;
+  page?: number;
+  limit?: number;
+}
+
+function buildCatalogQuery(params: CatalogFetchParams): string {
+  const sp = new URLSearchParams();
+  if (params.category) sp.set('category', params.category);
+  if (typeof params.available === 'boolean') {
+    sp.set('available', String(params.available));
+  }
+  if (params.sort) sp.set('sort', params.sort);
+  if (params.page !== undefined) sp.set('page', String(params.page));
+  if (params.limit !== undefined) sp.set('limit', String(params.limit));
+  const qs = sp.toString();
+  return qs ? `/api/products/catalog?${qs}` : '/api/products/catalog';
+}
+
+export const fetchCatalogPage = (params: CatalogFetchParams) =>
+  apiFetch<PaginatedCatalogResponse>(buildCatalogQuery(params));
+
+export const safeServerFetchCatalog = (params: CatalogFetchParams) =>
+  safeServerFetch<PaginatedCatalogResponse>(buildCatalogQuery(params), {
+    items: [],
+    page: params.page ?? 1,
+    limit: params.limit ?? 12,
+    total: 0,
+    totalPages: 0,
+    hasMore: false,
+    minPrice: null,
+  });
+
 export const fetchNewCollections = () =>
   safeServerFetch<Product[]>('/api/products/new-collections', []);
 
@@ -189,6 +238,15 @@ export const semanticSearchProducts = (params: {
   return apiFetch<SemanticSearchResponse>(
     `/api/products/semantic-search?${sp.toString()}`,
     { timeoutMs: 20_000 },
+  );
+};
+
+export const fetchSearchSuggestions = (q: string, signal?: AbortSignal) => {
+  const sp = new URLSearchParams();
+  sp.set('q', q);
+  return apiFetch<SearchSuggestionsResponse>(
+    `/api/products/suggestions?${sp.toString()}`,
+    { signal, timeoutMs: 5_000 },
   );
 };
 
@@ -289,7 +347,7 @@ export const fetchCart = (token: string) =>
 
 export const addCartItem = (
   token: string,
-  payload: { productId: number; quantity?: number },
+  payload: { productId: number; size?: string; quantity?: number },
 ) =>
   apiFetch<CartResponse>('/api/cart/items', {
     method: 'POST',
@@ -297,13 +355,26 @@ export const addCartItem = (
     token,
   });
 
+export const syncCartItems = (
+  token: string,
+  payload: {
+    items?: Array<{ productId: number; size?: string; quantity: number }>;
+    cartItems?: Record<string, number>;
+  },
+) =>
+  apiFetch<CartSyncResponse>('/api/cart/sync', {
+    method: 'POST',
+    body: payload,
+    token,
+  });
+
 export const removeCartItem = (
   token: string,
-  productId: number,
+  cartKey: string,
   decrement = false,
 ) =>
   apiFetch<CartResponse>(
-    `/api/cart/items/${productId}${decrement ? '?decrement=true' : ''}`,
+    `/api/cart/items/${encodeURIComponent(cartKey)}${decrement ? '?decrement=true' : ''}`,
     {
       method: 'DELETE',
       token,
@@ -315,7 +386,7 @@ export const checkoutOrder = (
   token: string,
   payload: {
     shippingAddress: ShippingAddress;
-    items?: Array<{ productId: number; quantity: number }>;
+    items?: Array<{ productId: number; size?: string; quantity: number }>;
   },
   idempotencyKey: string,
 ) =>

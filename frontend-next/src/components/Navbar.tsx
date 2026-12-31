@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   ChevronDown,
   Heart,
@@ -17,11 +17,12 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { openAiStylistDrawer } from './AiStylistTrigger';
+import { NavbarSearch } from './NavbarSearch';
 import { ThemeToggle } from './ThemeToggle';
 
 const NAV_LINKS = [
@@ -32,15 +33,12 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const { user, logout } = useAuth();
   const { totalItems, syncNotice, dismissSyncNotice } = useCart();
   const { count: wishlistCount, error: wishlistError, dismissError: dismissWishlistError } =
     useWishlist();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [query, setQuery] = useState('');
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -68,18 +66,6 @@ export function Navbar() {
       document.removeEventListener('keydown', handleEscape);
     };
   }, [accountOpen]);
-
-  const handleSearch = (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = query.trim();
-    if (!trimmed) {
-      router.push('/search');
-    } else {
-      router.push(`/search?q=${encodeURIComponent(trimmed)}`);
-    }
-    setSearchOpen(false);
-    setMobileOpen(false);
-  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#E6E3DC] bg-[#F8F7F4] transition-colors duration-150 print:hidden dark:border-[#383838] dark:bg-[#171717]">
@@ -149,29 +135,15 @@ export function Navbar() {
 
         {/* Right: Search, AI Stylist Pill, Cart, Account/Logout, Theme Toggle */}
         <div className="flex items-center gap-2 sm:gap-2.5">
-          {/* Desktop expandable search */}
-          <div className="hidden items-center gap-2 lg:flex">
-            {searchOpen && (
-              <form onSubmit={handleSearch} className="w-60">
-                <input
-                  type="search"
-                  autoFocus
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search shirts, jackets, ₹…"
-                  aria-label="Search CrownMode catalog"
-                  className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2 text-xs text-[#1E1E1E] outline-none placeholder:text-[#74706A] focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:placeholder:text-[#AAA69E]"
-                />
-              </form>
-            )}
-            <button
-              type="button"
-              onClick={() => setSearchOpen((prev) => !prev)}
-              aria-label="Toggle search bar"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E6E3DC] bg-white text-[#1E1E1E] transition-colors duration-150 hover:border-[#1E1E1E] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:hover:border-[#C9A227]"
+          {/* Desktop inline search with live autocomplete */}
+          <div className="hidden w-52 lg:block xl:w-72">
+            <Suspense
+              fallback={
+                <div className="h-10 w-full rounded-full border border-[#E6E3DC] bg-white dark:border-[#383838] dark:bg-[#222222]" />
+              }
             >
-              <Search className="h-4 w-4" />
-            </button>
+              <NavbarSearch variant="navbar" />
+            </Suspense>
           </div>
 
           <Link
@@ -339,15 +311,14 @@ export function Navbar() {
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="border-t border-[#E6E3DC] bg-[#F8F7F4] px-4 pb-5 pt-4 md:hidden dark:border-[#383838] dark:bg-[#171717]">
-          <form onSubmit={handleSearch} className="mb-4">
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search shirts, jackets, budget in ₹…"
-              className="w-full rounded-lg border border-[#E6E3DC] bg-white px-3.5 py-2.5 text-sm text-[#1E1E1E] outline-none placeholder:text-[#74706A] focus:border-[#C9A227] dark:border-[#383838] dark:bg-[#222222] dark:text-[#F5F3EF] dark:placeholder:text-[#AAA69E]"
-            />
-          </form>
+          <div className="mb-4">
+            <Suspense fallback={null}>
+              <NavbarSearch
+                variant="mobile"
+                onNavigate={() => setMobileOpen(false)}
+              />
+            </Suspense>
+          </div>
 
           <nav className="flex flex-col gap-1">
             <Link

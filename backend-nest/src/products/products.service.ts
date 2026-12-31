@@ -15,14 +15,22 @@ import {
   ProductEmbeddingInput,
 } from '../embeddings/product-embedding-text';
 import { RedisService } from '../redis/redis.service';
+import { CatalogQueryDto, CatalogSortMode } from './dto/catalog-query.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { SemanticSearchDto } from './dto/semantic-search.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { applyGarmentHybridRanking } from './garment-hybrid-ranker';
 import { deduplicateProductsByName } from './product-dedup';
+import { normalizeAndValidateVariants } from './product-variants.util';
 import { parseSearchQuery } from './search-query-parser';
 import { Counter, CounterDocument } from './schemas/counter.schema';
-import { Product, ProductDocument } from './schemas/product.schema';
+import {
+  Product,
+  ProductDocument,
+  ProductVariant,
+  SizeType,
+} from './schemas/product.schema';
 
 export interface SemanticSearchResultItem {
   _id: unknown;
@@ -38,6 +46,8 @@ export interface SemanticSearchResultItem {
   description?: string;
   tags?: string[];
   stock?: number;
+  sizeType?: SizeType;
+  variants?: ProductVariant[];
   score?: number | null;
 }
 
@@ -50,6 +60,8 @@ const SEARCHABLE_FIELDS: ReadonlyArray<keyof UpdateProductDto> = [
   'new_price',
   'description',
   'tags',
+  'variants',
+  'stock',
 ];
 
 @Injectable()
@@ -172,9 +184,135 @@ export class ProductsService implements OnModuleInit {
   }
 
   async findAll(query: QueryProductsDto) {
-    const filter = query.category ? { category: query.category } : {};
+    const filter: Record<string, unknown> = {};
+    if (query.category) filter.category = query.category;
+    if (typeof query.available === 'boolean') {
+      filter.available = query.available;
+    }
+    if (Array.isArray(query.ids) && query.ids.length > 0) {
+      filter.id = { $in: query.ids };
+    }
     const list = await this.productModel.find(filter).sort({ date: -1 }).lean();
     return list.map((p) => this.withNormalizedGallery(p));
+  }
+
+  async findCatalogPage(query: CatalogQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 12;
+    const sortMode: CatalogSortMode = query.sort ?? 'newest';
+    const skip = (page - 1) * limit;
+
+    const filter: Record<string, unknown> = {
+      available: typeof query.available === 'boolean' ? query.available : true,
+    };
+    if (query.category) {
+      filter.category = query.category;
+    }
+
+    const sortSpec: Record<string, 1 | -1> =
+      sortMode === 'price-asc'
+        ? { new_price: 1, date: -1 }
+        : sortMode === 'price-desc'
+          ? { new_price: -1, date: -1 }
+          : { date: -1, id: -1 };
+
+    const [list, total, cheapest] = await Promise.all([
+      this.productModel
+        .find(filter)
+        .select('-embedding -description')
+        .sort(sortSpec)
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      this.productModel.countDocuments(filter),
+      this.productModel
+        .findOne(filter)
+        .sort({ new_price: 1 })
+        .select({ new_price: 1, _id: 0 })
+        .lean(),
+    ]);
+
+    const items = list.map((p) => this.withNormalizedGallery(p));
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+    return {
+      items,
+      page,
+      limit,
+      total,
+      totalPages,
+      hasMore: page < totalPages,
+      minPrice: cheapest ? cheapest.new_price : null,
+    };
+  }
+
+  async getSuggestions(rawQuery: string) {
+    const trimmed = rawQuery.trim();
+    if (trimmed.length < 2) {
+      return { suggestions: [], products: [] };
+    }
+
+    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+
+    const matches = await this.productModel
+      .find({
+        available: true,
+        $or: [{ name: regex }, { tags: regex }, { category: regex }],
+      })
+      .select({ id: 1, name: 1, category: 1, image: 1, new_price: 1, tags: 1, _id: 0 })
+      .sort({ date: -1 })
+      .limit(12)
+      .lean();
+
+    const suggestionMap = new Map<
+      string,
+      { label: string; query: string; category?: string }
+    >();
+    const lowerQuery = trimmed.toLowerCase();
+
+    // Prioritize matching tags for clean retail autocomplete phrases (e.g., "casual shirt").
+    for (const item of matches) {
+      for (const rawTag of item.tags ?? []) {
+        const tag = rawTag.trim();
+        const tagLower = tag.toLowerCase();
+        if (!tag || !tagLower.includes(lowerQuery)) continue;
+        if (!suggestionMap.has(tagLower)) {
+          suggestionMap.set(tagLower, {
+            label: tag.replace(/\b\w/g, (c) => c.toUpperCase()),
+            query: tag,
+          });
+        }
+        if (suggestionMap.size >= 6) break;
+      }
+      if (suggestionMap.size >= 6) break;
+    }
+
+    // Fill remaining slots with matching product names.
+    if (suggestionMap.size < 6) {
+      for (const item of matches) {
+        const nameLower = item.name.toLowerCase();
+        if (!suggestionMap.has(nameLower)) {
+          suggestionMap.set(nameLower, {
+            label: item.name,
+            query: item.name,
+            category: item.category,
+          });
+        }
+        if (suggestionMap.size >= 6) break;
+      }
+    }
+
+    return {
+      suggestions: Array.from(suggestionMap.values()).slice(0, 6),
+      products: matches.slice(0, 4).map((item) => ({
+        id: item.id,
+        name: item.name,
+        category: item.category,
+        image: item.image,
+        new_price: item.new_price,
+      })),
+    };
   }
 
   async findNewCollections() {
@@ -301,6 +439,8 @@ export class ProductsService implements OnModuleInit {
           description: 1,
           tags: 1,
           stock: 1,
+          sizeType: 1,
+          variants: 1,
           score: { $meta: 'vectorSearchScore' },
         },
       },
@@ -313,21 +453,10 @@ export class ProductsService implements OnModuleInit {
       let results = deduplicateProductsByName(rawResults);
 
       if (applyScoreFilter && results.length > 0) {
-        const topScore =
-          typeof results[0].score === 'number' ? results[0].score : 0;
-
-        if (this.searchMinScore > 0 && topScore < this.searchMinScore) {
-          results = [];
-        } else {
-          const relativeFloor =
-            this.searchScoreDrop > 0 ? topScore - this.searchScoreDrop : 0;
-          const cutoff = Math.max(this.searchMinScore, relativeFloor);
-          if (cutoff > 0) {
-            results = results.filter(
-              (item) => typeof item.score === 'number' && item.score >= cutoff,
-            );
-          }
-        }
+        results = applyGarmentHybridRanking(parsed.cleanedQuery, results, {
+          minScore: this.searchMinScore,
+          scoreDrop: this.searchScoreDrop,
+        });
       }
 
       const finalResults = results
@@ -388,6 +517,14 @@ export class ProductsService implements OnModuleInit {
     const description = dto.description?.trim();
     const tags = dto.tags?.map((tag) => tag.trim()).filter(Boolean) ?? [];
 
+    let variants: ProductVariant[] = [];
+    let stock = dto.stock ?? 10;
+    if (Array.isArray(dto.variants) && dto.variants.length > 0) {
+      const checked = normalizeAndValidateVariants(dto.variants);
+      variants = checked.variants;
+      stock = checked.totalStock;
+    }
+
     const embedding = await this.tryGenerateProductEmbedding(
       id,
       {
@@ -396,6 +533,7 @@ export class ProductsService implements OnModuleInit {
         new_price: dto.new_price,
         description,
         tags,
+        variants,
       },
       'create',
     );
@@ -411,7 +549,9 @@ export class ProductsService implements OnModuleInit {
       available: dto.available ?? true,
       description,
       tags,
-      stock: dto.stock ?? 10,
+      stock,
+      ...(dto.sizeType ? { sizeType: dto.sizeType } : {}),
+      variants,
       ...(embedding ? { embedding } : {}),
     });
 
@@ -460,6 +600,29 @@ export class ProductsService implements OnModuleInit {
       ]);
     }
 
+    if (dto.variants !== undefined) {
+      if (dto.variants.length > 0) {
+        const checked = normalizeAndValidateVariants(dto.variants);
+        updatePayload.variants = checked.variants;
+        // Server always rolls up top-level stock from variants.
+        updatePayload.stock = checked.totalStock;
+      } else {
+        updatePayload.variants = [];
+        // Switching back to single-stock mode: accept explicit stock or keep existing value.
+        if (dto.stock !== undefined) {
+          updatePayload.stock = dto.stock;
+        } else {
+          delete updatePayload.stock;
+        }
+      }
+    } else if (
+      Array.isArray(existing.variants) &&
+      existing.variants.length > 0
+    ) {
+      // Never overwrite rolled-up variant stock when variants array is omitted.
+      delete updatePayload.stock;
+    }
+
     const shouldRefreshEmbedding = SEARCHABLE_FIELDS.some(
       (field) => dto[field] !== undefined,
     );
@@ -476,6 +639,9 @@ export class ProductsService implements OnModuleInit {
           (updatePayload.description as string | undefined) ??
           existing.description,
         tags: (updatePayload.tags as string[] | undefined) ?? existing.tags,
+        variants:
+          (updatePayload.variants as ProductVariant[] | undefined) ??
+          existing.variants,
       };
 
       const embedding = await this.tryGenerateProductEmbedding(

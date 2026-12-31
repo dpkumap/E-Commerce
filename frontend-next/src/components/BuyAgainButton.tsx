@@ -37,26 +37,58 @@ export function BuyAgainButton({
       const checks = await Promise.all(
         items.map(async (item) => {
           const res = await fetchProductById(item.productId);
-          return { item, product: res.data, unavailable: res.unavailable };
+          return { item, product: res.data };
         }),
       );
 
       let addedCount = 0;
-      let skippedCount = 0;
+      const skippedNotes: string[] = [];
       let reducedCount = 0;
       let failedCount = 0;
 
       for (const { item, product } of checks) {
-        if (!product || !product.available || product.stock <= 0) {
-          skippedCount += 1;
+        if (!product || !product.available) {
+          skippedNotes.push(
+            `${item.name}${item.size ? ` — Size ${item.size}` : ''} is unavailable`,
+          );
           continue;
         }
-        const qtyToAdd = Math.min(item.quantity, product.stock);
+
+        const hasVariants =
+          Array.isArray(product.variants) && product.variants.length > 0;
+        let liveStock = product.stock ?? 0;
+        let sizeToAdd: string | undefined;
+
+        if (hasVariants) {
+          if (!item.size) {
+            skippedNotes.push(`${item.name} now requires selecting a size`);
+            continue;
+          }
+          const matched = product.variants?.find((v) => v.size === item.size);
+          if (!matched || matched.stock <= 0) {
+            skippedNotes.push(
+              `${item.name} — Size ${item.size} is out of stock`,
+            );
+            continue;
+          }
+          liveStock = matched.stock;
+          sizeToAdd = matched.size;
+        } else if (item.size) {
+          // Product switched back to single stock after past order.
+          sizeToAdd = undefined;
+        }
+
+        if (liveStock <= 0) {
+          skippedNotes.push(`${item.name} is out of stock`);
+          continue;
+        }
+
+        const qtyToAdd = Math.min(item.quantity, liveStock);
         if (qtyToAdd < item.quantity) {
           reducedCount += 1;
         }
         try {
-          await addToCart(item.productId, qtyToAdd);
+          await addToCart(item.productId, qtyToAdd, sizeToAdd);
           addedCount += 1;
         } catch {
           failedCount += 1;
@@ -74,10 +106,8 @@ export function BuyAgainButton({
           `${reducedCount} ${reducedCount === 1 ? 'quantity' : 'quantities'} reduced to match current stock`,
         );
       }
-      if (skippedCount > 0) {
-        parts.push(
-          `${skippedCount} ${skippedCount === 1 ? 'item' : 'items'} skipped (out of stock or removed)`,
-        );
+      if (skippedNotes.length > 0) {
+        parts.push(`Skipped ${skippedNotes.join('; ')}`);
       }
       if (failedCount > 0) {
         parts.push(
@@ -91,7 +121,7 @@ export function BuyAgainButton({
       const tone: BuyAgainResult['tone'] =
         addedCount === 0
           ? 'error'
-          : skippedCount > 0 || reducedCount > 0 || failedCount > 0
+          : skippedNotes.length > 0 || reducedCount > 0 || failedCount > 0
             ? 'warning'
             : 'success';
 

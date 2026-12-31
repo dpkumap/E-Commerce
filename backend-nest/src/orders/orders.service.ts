@@ -12,7 +12,12 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { User, UserDocument } from '../auth/schemas/user.schema';
+import { buildCartKey, parseCartKey } from '../cart/cart-key.util';
 import { AuthenticatedUser } from '../common/interfaces/auth.interface';
+import {
+  isValidSize,
+  normalizeSize,
+} from '../products/product-variants.util';
 import { Counter, CounterDocument } from '../products/schemas/counter.schema';
 import { Product, ProductDocument } from '../products/schemas/product.schema';
 import { RedisService } from '../redis/redis.service';
@@ -30,9 +35,15 @@ import {
   WebhookEvent,
   WebhookEventDocument,
 } from './schemas/webhook-event.schema';
+import {
+  releaseOneItemStock,
+  reserveOneItemStock,
+  StockLineItem,
+} from './variant-stock.helper';
 
 interface RequestedLineItem {
   productId: number;
+  size?: string;
   quantity: number;
 }
 
@@ -138,30 +149,47 @@ export class OrdersService {
   }
 
   private mergeLineItems(items: RequestedLineItem[]): RequestedLineItem[] {
-    const totals = new Map<number, number>();
+    const merged = new Map<string, RequestedLineItem>();
     for (const item of items) {
-      const next = (totals.get(item.productId) ?? 0) + item.quantity;
-      if (next > MAX_QTY_PER_LINE) {
+      let normalizedSize: string | undefined;
+      if (item.size && item.size.trim()) {
+        normalizedSize = normalizeSize(item.size);
+        if (!isValidSize(normalizedSize)) {
+          throw new BadRequestException(
+            `Invalid size "${item.size}" for product #${item.productId}.`,
+          );
+        }
+      }
+      const key = buildCartKey(item.productId, normalizedSize);
+      const existing = merged.get(key);
+      const nextQty = (existing?.quantity ?? 0) + item.quantity;
+      if (nextQty > MAX_QTY_PER_LINE) {
+        const sizeLabel = normalizedSize ? ` (Size ${normalizedSize})` : '';
         throw new BadRequestException(
-          `Quantity for product #${item.productId} exceeds maximum of ${MAX_QTY_PER_LINE} per order.`,
+          `Quantity for product #${item.productId}${sizeLabel} exceeds maximum of ${MAX_QTY_PER_LINE} per order.`,
         );
       }
-      totals.set(item.productId, next);
+      merged.set(key, {
+        productId: item.productId,
+        ...(normalizedSize ? { size: normalizedSize } : {}),
+        quantity: nextQty,
+      });
     }
 
-    if (totals.size === 0) {
+    if (merged.size === 0) {
       throw new BadRequestException('Order must contain at least one item.');
     }
-    if (totals.size > MAX_ITEMS_PER_ORDER) {
+    if (merged.size > MAX_ITEMS_PER_ORDER) {
       throw new BadRequestException(
-        `Order cannot contain more than ${MAX_ITEMS_PER_ORDER} distinct products.`,
+        `Order cannot contain more than ${MAX_ITEMS_PER_ORDER} distinct lines.`,
       );
     }
 
-    // Deterministic ascending order minimizes lock/contention surprises under bursts.
-    return Array.from(totals.entries())
-      .map(([productId, quantity]) => ({ productId, quantity }))
-      .sort((a, b) => a.productId - b.productId);
+    // Deterministic order by (productId, size ?? '') minimizes contention under concurrent bursts.
+    return Array.from(merged.values()).sort((a, b) => {
+      if (a.productId !== b.productId) return a.productId - b.productId;
+      return (a.size ?? '').localeCompare(b.size ?? '');
+    });
   }
 
   private async resolveRequestedItems(
@@ -186,16 +214,15 @@ export class OrdersService {
         : Object.entries((user.cartItems ?? {}) as Record<string, number>);
 
     const fromCart: RequestedLineItem[] = [];
-    for (const [rawId, rawQty] of cartEntries) {
-      const productId = Number(rawId);
+    for (const [rawKey, rawQty] of cartEntries) {
+      const parsed = parseCartKey(rawKey);
       const quantity = Number(rawQty);
-      if (
-        Number.isInteger(productId) &&
-        productId >= 1 &&
-        Number.isInteger(quantity) &&
-        quantity >= 1
-      ) {
-        fromCart.push({ productId, quantity });
+      if (parsed && Number.isInteger(quantity) && quantity >= 1) {
+        fromCart.push({
+          productId: parsed.productId,
+          ...(parsed.size ? { size: parsed.size } : {}),
+          quantity,
+        });
       }
     }
 
@@ -209,27 +236,17 @@ export class OrdersService {
   private async reserveStockAtomically(
     items: RequestedLineItem[],
   ): Promise<OrderItemSnapshot[]> {
-    const reserved: Array<{ productId: number; quantity: number }> = [];
+    const reserved: StockLineItem[] = [];
     const snapshots: OrderItemSnapshot[] = [];
 
     try {
       for (const item of items) {
-        const updated = await this.productModel
-          .findOneAndUpdate(
-            {
-              id: item.productId,
-              available: true,
-              stock: { $gte: item.quantity },
-            },
-            { $inc: { stock: -item.quantity } },
-            { new: true },
-          )
-          .lean();
+        const updated = await reserveOneItemStock(this.productModel, item);
 
         if (!updated) {
           const existing = await this.productModel
             .findOne({ id: item.productId })
-            .select('id name available stock')
+            .select('id name available stock variants')
             .lean();
 
           if (!existing) {
@@ -242,17 +259,55 @@ export class OrdersService {
               `Product #${existing.id} ("${existing.name}") is currently unavailable.`,
             );
           }
+
+          const hasVariants =
+            Array.isArray(existing.variants) && existing.variants.length > 0;
+          if (hasVariants) {
+            if (!item.size) {
+              throw new BadRequestException(
+                `Please select a size for product #${existing.id} ("${existing.name}").`,
+              );
+            }
+            const variant = existing.variants?.find(
+              (v) => v.size === item.size,
+            );
+            if (!variant) {
+              throw new BadRequestException(
+                `Size "${item.size}" does not exist on product #${existing.id} ("${existing.name}").`,
+              );
+            }
+            throw new ConflictException(
+              `Insufficient stock for product #${existing.id} ("${existing.name}", Size ${item.size}). Available: ${variant.stock}, requested: ${item.quantity}.`,
+            );
+          }
+
+          if (item.size) {
+            throw new BadRequestException(
+              `Product #${existing.id} ("${existing.name}") does not support size variants.`,
+            );
+          }
+
           throw new ConflictException(
             `Insufficient stock for product #${existing.id} ("${existing.name}"). Available: ${existing.stock ?? 0}, requested: ${item.quantity}.`,
           );
         }
 
-        reserved.push({ productId: item.productId, quantity: item.quantity });
+        reserved.push({
+          productId: item.productId,
+          ...(item.size ? { size: item.size } : {}),
+          quantity: item.quantity,
+        });
+
+        const matchedVariant = item.size
+          ? updated.variants?.find((v) => v.size === item.size)
+          : undefined;
 
         const unitPrice = updated.new_price;
         const lineTotal = Math.round(unitPrice * item.quantity * 100) / 100;
         snapshots.push({
           productId: updated.id,
+          ...(item.size ? { size: item.size } : {}),
+          ...(matchedVariant?.sku ? { sku: matchedVariant.sku } : {}),
           name: updated.name,
           image: updated.image,
           category: updated.category,
@@ -270,18 +325,16 @@ export class OrdersService {
   }
 
   private async compensateStock(
-    items: ReadonlyArray<{ productId: number; quantity: number }>,
+    items: ReadonlyArray<StockLineItem>,
   ): Promise<void> {
     for (const item of items) {
       try {
-        await this.productModel.updateOne(
-          { id: item.productId },
-          { $inc: { stock: item.quantity } },
-        );
+        await releaseOneItemStock(this.productModel, item, this.logger);
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
+        const sizeNote = item.size ? ` size="${item.size}"` : '';
         this.logger.error(
-          `CRITICAL: failed to restore stock for product #${item.productId} (qty=${item.quantity}): ${detail}`,
+          `CRITICAL: failed to restore stock for product #${item.productId}${sizeNote} (qty=${item.quantity}): ${detail}`,
         );
       }
     }
@@ -289,7 +342,7 @@ export class OrdersService {
 
   private async clearOrderedItemsFromCart(
     userId: Types.ObjectId | string,
-    items: ReadonlyArray<{ productId: number; quantity: number }>,
+    items: ReadonlyArray<StockLineItem>,
   ): Promise<void> {
     try {
       const user = await this.userModel.findById(userId).select('cartItems');
@@ -301,7 +354,7 @@ export class OrdersService {
       const incPayload: Record<string, number> = {};
 
       for (const item of items) {
-        const key = String(item.productId);
+        const key = buildCartKey(item.productId, item.size);
         const currentQty = user.cartItems.get(key) ?? 0;
         if (currentQty <= 0) {
           continue;
@@ -552,19 +605,26 @@ export class OrdersService {
       ['failed', 'expired', 'cancelled'].includes(existing.status)
     ) {
       let reReserved = false;
-      const attempted: Array<{ productId: number; quantity: number }> = [];
+      const attempted: StockLineItem[] = [];
 
       try {
-        for (const item of existing.items) {
-          const dec = await this.productModel.findOneAndUpdate(
-            { id: item.productId, stock: { $gte: item.quantity } },
-            { $inc: { stock: -item.quantity } },
-            { new: true },
-          );
+        const sortedItems = [...existing.items].sort((a, b) => {
+          if (a.productId !== b.productId) return a.productId - b.productId;
+          return (a.size ?? '').localeCompare(b.size ?? '');
+        });
+        for (const item of sortedItems) {
+          const dec = await reserveOneItemStock(this.productModel, item);
           if (!dec) {
-            throw new Error(`Insufficient stock for product #${item.productId}`);
+            const sizeNote = item.size ? ` (Size ${item.size})` : '';
+            throw new Error(
+              `Insufficient stock for product #${item.productId}${sizeNote}`,
+            );
           }
-          attempted.push({ productId: item.productId, quantity: item.quantity });
+          attempted.push({
+            productId: item.productId,
+            ...(item.size ? { size: item.size } : {}),
+            quantity: item.quantity,
+          });
         }
         reReserved = true;
       } catch (error) {

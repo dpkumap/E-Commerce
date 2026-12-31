@@ -22,6 +22,12 @@ export class OrderItemSnapshot {
   @Prop({ type: Number, required: true })
   productId: number;
 
+  @Prop({ type: String, required: false, trim: true })
+  size?: string;
+
+  @Prop({ type: String, required: false, trim: true })
+  sku?: string;
+
   @Prop({ type: String, required: true, trim: true })
   name: string;
 

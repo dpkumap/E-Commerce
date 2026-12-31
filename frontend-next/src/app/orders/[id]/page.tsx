@@ -224,7 +224,7 @@ export default function OrderDetailPage() {
             </h2>
             {order.items.map((item) => (
               <div
-                key={`${item.productId}-${item.name}`}
+                key={`${item.productId}-${item.size ?? 'base'}-${item.name}`}
                 className="flex items-center gap-4 border-b border-[#E6E3DC] pb-4 last:border-b-0 last:pb-0 dark:border-[#383838]"
               >
                 <div className="relative aspect-[3/4] w-14 shrink-0 overflow-hidden rounded-sm bg-[#EFECE6] dark:bg-[#2A2A2A]">
@@ -243,6 +243,12 @@ export default function OrderDetailPage() {
                   >
                     {item.name}
                   </Link>
+                  {item.size && (
+                    <p className="font-mono text-[11px] font-semibold text-[#74706A] dark:text-[#AAA69E]">
+                      Size: {item.size}
+                      {item.sku ? ` · ${item.sku}` : ''}
+                    </p>
+                  )}
                   <p className="mt-0.5 text-xs text-[#74706A] tabular-nums dark:text-[#AAA69E]">
                     {formatINR(item.unitPrice)} &times; {item.quantity}
                   </p>
@@ -410,11 +416,17 @@ export default function OrderDetailPage() {
           <tbody>
             {order.items.map((item) => (
               <tr
-                key={`${item.productId}-${item.name}`}
+                key={`${item.productId}-${item.size ?? 'base'}-${item.name}`}
                 className="break-inside-avoid border-b border-[#E6E3DC]"
               >
                 <td className="px-3 py-3 font-medium text-[#1E1E1E]">
                   {item.name}
+                  {item.size ? (
+                    <span className="mt-0.5 block font-mono text-[10px] text-[#74706A]">
+                      Size: {item.size}
+                      {item.sku ? ` · ${item.sku}` : ''}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-3 py-3 text-center tabular-nums text-[#1E1E1E]">
                   {item.quantity}

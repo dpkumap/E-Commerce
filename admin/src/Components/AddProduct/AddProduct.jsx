@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { createProduct } from '../../lib/api';
-import { parseTagsInput } from '../../lib/format';
+import {
+  findDuplicateSizes,
+  normalizeSizeClient,
+  parseTagsInput,
+} from '../../lib/format';
 import ProductGalleryManager from './ProductGalleryManager';
+import ProductVariantsManager from './ProductVariantsManager';
 import './AddProduct.css';
 
 const INITIAL_FORM = {
@@ -18,6 +23,9 @@ const INITIAL_FORM = {
 const AddProduct = () => {
   const [form, setForm] = useState(INITIAL_FORM);
   const [images, setImages] = useState([]);
+  const [useVariants, setUseVariants] = useState(false);
+  const [sizeType, setSizeType] = useState('none');
+  const [variants, setVariants] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -57,6 +65,36 @@ const AddProduct = () => {
       return;
     }
 
+    const preparedVariants = [];
+    if (useVariants) {
+      if (variants.length === 0) {
+        setError('Add at least one size row or switch back to Single stock.');
+        return;
+      }
+      const dups = findDuplicateSizes(variants);
+      if (dups.length > 0) {
+        setError(`Duplicate variant size(s): ${dups.join(', ')}.`);
+        return;
+      }
+      for (const row of variants) {
+        const size = normalizeSizeClient(row.size);
+        const qty = Number(row.stock);
+        if (!size) {
+          setError('Every variant row must have a size label.');
+          return;
+        }
+        if (!Number.isInteger(qty) || qty < 0) {
+          setError(`Stock for size "${size}" must be a non-negative whole number.`);
+          return;
+        }
+        preparedVariants.push({
+          size,
+          stock: qty,
+          ...(row.sku?.trim() ? { sku: row.sku.trim() } : {}),
+        });
+      }
+    }
+
     setSubmitting(true);
     try {
       const payload = {
@@ -66,7 +104,11 @@ const AddProduct = () => {
         category: form.category,
         old_price: oldPrice,
         new_price: newPrice,
-        stock,
+        stock: useVariants
+          ? preparedVariants.reduce((sum, v) => sum + v.stock, 0)
+          : stock,
+        sizeType: useVariants ? sizeType : 'none',
+        variants: useVariants ? preparedVariants : [],
         available: Boolean(form.available),
         tags: parseTagsInput(form.tags),
         ...(form.description.trim()
@@ -78,6 +120,9 @@ const AddProduct = () => {
       setSuccess(`Product #${created.id} ("${created.name}") added successfully.`);
       setForm(INITIAL_FORM);
       setImages([]);
+      setUseVariants(false);
+      setSizeType('none');
+      setVariants([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add product.');
     } finally {
@@ -139,20 +184,45 @@ const AddProduct = () => {
         </div>
 
         <div className="addproduct-itemfield">
-          <label htmlFor="add-stock">Stock *</label>
+          <label htmlFor="add-stock">
+            {useVariants ? 'Stock (Auto from Sizes)' : 'Stock *'}
+          </label>
           <input
             id="add-stock"
             name="stock"
             type="number"
             min="0"
             step="1"
-            required
-            value={form.stock}
+            required={!useVariants}
+            disabled={useVariants}
+            value={
+              useVariants
+                ? String(
+                    variants.reduce(
+                      (sum, v) => sum + (Number.isInteger(Number(v.stock)) && Number(v.stock) >= 0 ? Number(v.stock) : 0),
+                      0,
+                    ),
+                  )
+                : form.stock
+            }
             onChange={handleChange}
             placeholder="10"
           />
         </div>
       </div>
+
+      <ProductVariantsManager
+        useVariants={useVariants}
+        onToggleMode={(next) => {
+          setUseVariants(next);
+          if (next && sizeType === 'none') setSizeType('alpha');
+        }}
+        sizeType={sizeType}
+        onSizeTypeChange={setSizeType}
+        variants={variants}
+        onVariantsChange={setVariants}
+        disabled={submitting}
+      />
 
       <div className="addproduct-grid-2">
         <div className="addproduct-itemfield">

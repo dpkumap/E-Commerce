@@ -1,8 +1,13 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
 import { updateProduct } from '../../lib/api';
-import { parseTagsInput } from '../../lib/format';
+import {
+  findDuplicateSizes,
+  normalizeSizeClient,
+  parseTagsInput,
+} from '../../lib/format';
 import ProductGalleryManager from '../AddProduct/ProductGalleryManager';
+import ProductVariantsManager from '../AddProduct/ProductVariantsManager';
 
 function seedGallery(product) {
   if (Array.isArray(product?.images) && product.images.length > 0) {
@@ -23,6 +28,19 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
     tags: Array.isArray(product.tags) ? product.tags.join(', ') : '',
   });
   const [images, setImages] = useState(() => seedGallery(product));
+  const [useVariants, setUseVariants] = useState(
+    () => Array.isArray(product.variants) && product.variants.length > 0,
+  );
+  const [sizeType, setSizeType] = useState(product.sizeType ?? 'none');
+  const [variants, setVariants] = useState(() =>
+    Array.isArray(product.variants)
+      ? product.variants.map((v) => ({
+          size: v.size,
+          stock: String(v.stock ?? 0),
+          sku: v.sku ?? '',
+        }))
+      : [],
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -60,6 +78,36 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
       return;
     }
 
+    const preparedVariants = [];
+    if (useVariants) {
+      if (variants.length === 0) {
+        setError('Add at least one size row or switch back to Single stock.');
+        return;
+      }
+      const dups = findDuplicateSizes(variants);
+      if (dups.length > 0) {
+        setError(`Duplicate variant size(s): ${dups.join(', ')}.`);
+        return;
+      }
+      for (const row of variants) {
+        const size = normalizeSizeClient(row.size);
+        const qty = Number(row.stock);
+        if (!size) {
+          setError('Every variant row must have a size label.');
+          return;
+        }
+        if (!Number.isInteger(qty) || qty < 0) {
+          setError(`Stock for size "${size}" must be a non-negative whole number.`);
+          return;
+        }
+        preparedVariants.push({
+          size,
+          stock: qty,
+          ...(row.sku?.trim() ? { sku: row.sku.trim() } : {}),
+        });
+      }
+    }
+
     setSaving(true);
     try {
       const payload = {
@@ -67,7 +115,11 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
         category: form.category,
         old_price: oldPrice,
         new_price: newPrice,
-        stock,
+        stock: useVariants
+          ? preparedVariants.reduce((sum, v) => sum + v.stock, 0)
+          : stock,
+        sizeType: useVariants ? sizeType : 'none',
+        variants: useVariants ? preparedVariants : [],
         available: Boolean(form.available),
         description: form.description.trim(),
         tags: parseTagsInput(form.tags),
@@ -146,19 +198,45 @@ const EditProductModal = ({ product, onClose, onSaved }) => {
             </div>
 
             <div className="addproduct-itemfield">
-              <label htmlFor="edit-stock">Stock *</label>
+              <label htmlFor="edit-stock">
+                {useVariants ? 'Stock (Auto from Sizes)' : 'Stock *'}
+              </label>
               <input
                 id="edit-stock"
                 name="stock"
                 type="number"
                 min="0"
                 step="1"
-                required
-                value={form.stock}
+                required={!useVariants}
+                disabled={useVariants}
+                value={
+                  useVariants
+                    ? String(
+                        variants.reduce(
+                          (sum, v) => sum + (Number.isInteger(Number(v.stock)) && Number(v.stock) >= 0 ? Number(v.stock) : 0),
+                          0,
+                        ),
+                      )
+                    : form.stock
+                }
                 onChange={handleChange}
               />
             </div>
           </div>
+
+          <ProductVariantsManager
+            useVariants={useVariants}
+            onToggleMode={(next) => {
+              setUseVariants(next);
+              if (next && sizeType === 'none') setSizeType('alpha');
+            }}
+            sizeType={sizeType}
+            onSizeTypeChange={setSizeType}
+            variants={variants}
+            onVariantsChange={setVariants}
+            productId={product.id}
+            disabled={saving}
+          />
 
           <div className="addproduct-grid-2">
             <div className="addproduct-itemfield">
