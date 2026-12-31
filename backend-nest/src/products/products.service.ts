@@ -20,6 +20,7 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { SemanticSearchDto } from './dto/semantic-search.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { applyGarmentHybridRanking } from './garment-hybrid-ranker';
 import { deduplicateProductsByName } from './product-dedup';
 import { normalizeAndValidateVariants } from './product-variants.util';
 import { parseSearchQuery } from './search-query-parser';
@@ -245,6 +246,75 @@ export class ProductsService implements OnModuleInit {
     };
   }
 
+  async getSuggestions(rawQuery: string) {
+    const trimmed = rawQuery.trim();
+    if (trimmed.length < 2) {
+      return { suggestions: [], products: [] };
+    }
+
+    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+
+    const matches = await this.productModel
+      .find({
+        available: true,
+        $or: [{ name: regex }, { tags: regex }, { category: regex }],
+      })
+      .select({ id: 1, name: 1, category: 1, image: 1, new_price: 1, tags: 1, _id: 0 })
+      .sort({ date: -1 })
+      .limit(12)
+      .lean();
+
+    const suggestionMap = new Map<
+      string,
+      { label: string; query: string; category?: string }
+    >();
+    const lowerQuery = trimmed.toLowerCase();
+
+    // Prioritize matching tags for clean retail autocomplete phrases (e.g., "casual shirt").
+    for (const item of matches) {
+      for (const rawTag of item.tags ?? []) {
+        const tag = rawTag.trim();
+        const tagLower = tag.toLowerCase();
+        if (!tag || !tagLower.includes(lowerQuery)) continue;
+        if (!suggestionMap.has(tagLower)) {
+          suggestionMap.set(tagLower, {
+            label: tag.replace(/\b\w/g, (c) => c.toUpperCase()),
+            query: tag,
+          });
+        }
+        if (suggestionMap.size >= 6) break;
+      }
+      if (suggestionMap.size >= 6) break;
+    }
+
+    // Fill remaining slots with matching product names.
+    if (suggestionMap.size < 6) {
+      for (const item of matches) {
+        const nameLower = item.name.toLowerCase();
+        if (!suggestionMap.has(nameLower)) {
+          suggestionMap.set(nameLower, {
+            label: item.name,
+            query: item.name,
+            category: item.category,
+          });
+        }
+        if (suggestionMap.size >= 6) break;
+      }
+    }
+
+    return {
+      suggestions: Array.from(suggestionMap.values()).slice(0, 6),
+      products: matches.slice(0, 4).map((item) => ({
+        id: item.id,
+        name: item.name,
+        category: item.category,
+        image: item.image,
+        new_price: item.new_price,
+      })),
+    };
+  }
+
   async findNewCollections() {
     const list = await this.productModel
       .find({ available: true })
@@ -383,21 +453,10 @@ export class ProductsService implements OnModuleInit {
       let results = deduplicateProductsByName(rawResults);
 
       if (applyScoreFilter && results.length > 0) {
-        const topScore =
-          typeof results[0].score === 'number' ? results[0].score : 0;
-
-        if (this.searchMinScore > 0 && topScore < this.searchMinScore) {
-          results = [];
-        } else {
-          const relativeFloor =
-            this.searchScoreDrop > 0 ? topScore - this.searchScoreDrop : 0;
-          const cutoff = Math.max(this.searchMinScore, relativeFloor);
-          if (cutoff > 0) {
-            results = results.filter(
-              (item) => typeof item.score === 'number' && item.score >= cutoff,
-            );
-          }
-        }
+        results = applyGarmentHybridRanking(parsed.cleanedQuery, results, {
+          minScore: this.searchMinScore,
+          scoreDrop: this.searchScoreDrop,
+        });
       }
 
       const finalResults = results

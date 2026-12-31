@@ -13,6 +13,7 @@ import type {
   Product,
   ProductCategory,
   ProfileResponse,
+  SearchSuggestionsResponse,
   SemanticSearchResponse,
   ShippingAddress,
   VerifyPaymentResponse,
@@ -237,6 +238,15 @@ export const semanticSearchProducts = (params: {
   return apiFetch<SemanticSearchResponse>(
     `/api/products/semantic-search?${sp.toString()}`,
     { timeoutMs: 20_000 },
+  );
+};
+
+export const fetchSearchSuggestions = (q: string, signal?: AbortSignal) => {
+  const sp = new URLSearchParams();
+  sp.set('q', q);
+  return apiFetch<SearchSuggestionsResponse>(
+    `/api/products/suggestions?${sp.toString()}`,
+    { signal, timeoutMs: 5_000 },
   );
 };
 

@@ -58,6 +58,25 @@ export interface SemanticSearchResponse {
   results: Product[];
 }
 
+export interface SearchSuggestionItem {
+  label: string;
+  query: string;
+  category?: ProductCategory;
+}
+
+export interface SearchSuggestionProduct {
+  id: number;
+  name: string;
+  category: ProductCategory;
+  image: string;
+  new_price: number;
+}
+
+export interface SearchSuggestionsResponse {
+  suggestions: SearchSuggestionItem[];
+  products: SearchSuggestionProduct[];
+}
+
 export type UserRole = 'user' | 'admin';
 
 export type AuthProvider = 'local' | 'google' | 'both';
