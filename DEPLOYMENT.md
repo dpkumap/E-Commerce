@@ -1,6 +1,8 @@
-# CrownMode — Production Deployment & Cutover Guide
+# CrownMode — Production Deployment Guide
 
-This guide covers deploying the revamped stack (`backend-nest/`, `frontend-next/`, `admin/`) side-by-side before retiring legacy `backend/` and `frontend/`.
+This guide covers deploying the three active CrownMode applications (`backend-nest/`, `frontend-next/`, and `admin/`).
+
+> **Legacy note:** The original plain-JavaScript MERN app (`backend/` and `frontend/`) has been removed from this repository and is preserved on GitHub under Git tag **`legacy-mern-v1`**.
 
 ---
 
@@ -21,7 +23,7 @@ This guide covers deploying the revamped stack (`backend-nest/`, `frontend-next/
    }
    ```
    Wait until index status reads **Active**.
-2. Run one-time data migrations from `backend-nest/` (pointed at your Atlas `MONGODB_URL`):
+2. Run one-time data setup scripts from `backend-nest/` (pointed at your Atlas `MONGODB_URL`):
    ```bash
    npm run backfill:stock -- --dry-run && npm run backfill:stock
    npm run backfill:embeddings -- --dry-run && npm run backfill:embeddings
@@ -66,6 +68,8 @@ Use **Upstash Redis** (`rediss://...`, TLS enabled automatically by `ioredis`) o
 | `GEMINI_EMBEDDING_DIMENSIONS` | Optional | `768` |
 | `GEMINI_TEXT_MODEL` | Optional | `gemini-3.5-flash-lite` |
 | `ATLAS_VECTOR_INDEX_NAME` | Optional | `product_vector_index` |
+| `SEARCH_SCORE_DROP` | Optional | `0.025` |
+| `SEARCH_MIN_SCORE` | Optional | `0.80` |
 | `REDIS_URL` | Optional (recommended) | `rediss://...` or `redis://...` |
 | `CHAT_RATE_LIMIT_MAX` | Optional | `15` |
 | `CHAT_RATE_LIMIT_WINDOW_SEC` | Optional | `60` |
@@ -142,27 +146,11 @@ In **Razorpay Dashboard → Settings → Webhooks → Add New Webhook**:
 
 ---
 
-## 8. Safe Side-by-Side Cutover Sequence
+## 8. Post-Deploy Smoke Test Checklist
 
-1. Deploy `backend-nest` to a **new** Render URL (keep legacy `backend/` running).
-2. Verify `GET https://<new-backend>/api/health` returns `status: "ok"`, `database: "connected"`, `redis: "connected"`.
-3. Deploy `frontend-next` (Vercel/Render) and `admin` (new Render Static Site) pointing to `<new-backend>`.
-4. Update `CORS_ORIGINS` on `backend-nest` with the exact final storefront and admin origins.
-5. Smoke test live:
-   - Browse `/`, `/mens`, `/womens`, `/kids`, `/search`, `/product/[id]`
-   - Stream AI Stylist chat (`sources` → `delta` → `done`) and confirm cache hit on repeat
-   - Sign in on `admin/` as admin, test edit/upload, check Orders page + hard refresh `/orders`
-   - Complete a Razorpay test-mode checkout + confirm webhook delivery returns `200` in Razorpay dashboard
-6. Swap custom domains / primary URLs to the new services.
-
----
-
-## 9. Pre-Retirement Checklist (before deleting legacy `backend/` & `frontend/`)
-
-- [ ] Create a git tag preserving the legacy state (e.g., `git tag legacy-mern-final && git push origin legacy-mern-final`).
-- [ ] Confirm zero traffic hits legacy `crownmode-be.onrender.com` / `crownmode-fe.onrender.com`.
-- [ ] Confirm Razorpay webhook points to the new `backend-nest` URL.
-- [ ] Verify automated Atlas backups and `product_vector_index` status **Active**.
-- [ ] Delete legacy `backend/` and `frontend/` directories in a dedicated cleanup PR.
-- [ ] Clean up root `package.json` (remove duplicate `cloudinary`/`dotenv` dependencies and outdated scripts pointing at `backend/` & `frontend/`).
-- [ ] *(Note: `"backend": "file:.."` inside `frontend/package.json` disappears when `frontend/` is removed.)*
+1. Verify `GET https://<backend-host>/api/health` returns `status: "ok"`, `database: "connected"`, `redis: "connected"`.
+2. Ensure `CORS_ORIGINS` on `backend-nest` lists the exact final storefront and admin origins.
+3. Browse `/`, `/mens`, `/womens`, `/kids`, `/search`, `/product/[id]`.
+4. Stream AI Stylist chat (`sources` → `delta` → `done`) and confirm cache hit on repeat single-turn prompt.
+5. Sign in on `admin/` as admin, test edit/upload, check Orders page + hard refresh `/orders`.
+6. Complete a Razorpay test-mode checkout and confirm webhook delivery returns `200` in the Razorpay dashboard.
