@@ -1,8 +1,8 @@
 # CrownMode — AI-Powered E-Commerce Platform
 
-CrownMode is a production-oriented full-stack e-commerce platform revamped from a legacy single-file Express/CRA app into a modular, type-safe monorepo featuring **semantic vector search**, a **streaming RAG shopping assistant**, **Redis response caching & rate limiting**, and **idempotent Razorpay checkout with atomic stock reservations**.
+CrownMode is a production-grade full-stack fashion e-commerce platform featuring **semantic vector search with garment-aware hybrid ranking**, a **streaming RAG AI Stylist**, **Redis response caching & rate limiting**, **Google OAuth ID-token sign-in**, **variant-level sizes & multi-image galleries**, and **idempotent Razorpay checkout with atomic stock reservations**.
 
-> Legacy `backend/` and `frontend/` remain untouched in this repository for safe side-by-side cutover. See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the production rollout and pre-retirement checklist.
+> **Legacy note:** The original plain-JavaScript MERN app (`backend/` and `frontend/`) has been removed from the active tree and is preserved on GitHub under Git tag **`legacy-mern-v1`**.
 
 ---
 
@@ -35,46 +35,47 @@ flowchart LR
 
 | Layer | Technology |
 | --- | --- |
-| Storefront (`frontend-next/`) | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| Storefront (`frontend-next/`) | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, TanStack Query |
 | Admin Panel (`admin/`) | Vite 5, React 18, React Router 6 (ESM, static `dist/` build) |
 | Backend API (`backend-nest/`) | NestJS 11, TypeScript, Mongoose 8, Passport JWT, `class-validator` |
 | Database & Vector Search | MongoDB Atlas + `$vectorSearch` (`product_vector_index`) |
 | Caching & Rate Limiting | Redis (`ioredis` v6, supports `redis://` and TLS `rediss://`) |
 | AI / Embeddings & Chat | `@google/genai` (`gemini-embedding-001` at 768 dims, `gemini-3.5-flash-lite`) |
-| Payments | Razorpay (`orders.create`, timing-safe HMAC-SHA256 verification & webhooks) |
-| Media | Cloudinary (memory-buffered `multer`, UUID-scoped `public_id`) |
-| Tooling & CI | Node 22 LTS, Docker (`node:22-slim`), Docker Compose, GitHub Actions |
+| Auth | `bcrypt`, `Authorization: Bearer` JWT (`tokenVersion` logout-all), Google OAuth (`google-auth-library`) |
+| Payments | Razorpay (`orders.create`, timing-safe HMAC-SHA256 verification & raw-body webhooks) |
+| Media | Cloudinary (memory-buffered `multer`, UUID-scoped `public_id`, single & multi-image upload) |
+| Tooling & CI | Node 22 LTS, `node:test`, Docker (`node:22-slim`), Docker Compose, GitHub Actions |
 
 ---
 
 ## Core Engineering Highlights
 
-- **Semantic Search (`GET /api/products/semantic-search`):**
-  - Embeds products with `gemini-embedding-001` (`outputDimensionality: 768`, `RETRIEVAL_DOCUMENT`) and search queries with `RETRIEVAL_QUERY`.
-  - Uses MongoDB Atlas `$vectorSearch` with pre-filters on `available`, `category` (`men` / `women` / `kid`), `new_price`, and `stock`, explicitly excluding raw `embedding` vectors from API responses.
-- **Streaming RAG Shopping Assistant (`POST /api/chat/stream`):**
-  - Streams Server-Sent Events over `POST` (`sources` → `delta` → `done` / `error`) with `X-Accel-Buffering: no` and `AbortController` disconnect cleanup.
-  - Instructs `gemini-3.5-flash-lite` to output a strict `MATCHED_IDS` header line so only genuinely matching product cards are emitted (zero extra LLM call; prevents unrelated cards on off-catalog queries).
-  - Deduplicates candidates by normalized product name and filters to `inStockOnly: true`.
-  - Caches single-turn responses in Redis keyed by `chat:v<catalogVersion>:<sha256(...)>` and invalidates automatically via `bumpCatalogVersion()` on product or stock changes.
-  - Enforces atomic Lua-script fixed-window rate limiting with `X-RateLimit-*` / `Retry-After` headers and a bounded in-memory fallback when Redis is offline.
-- **Payments & Inventory Safety (`src/orders/`):**
-  - All prices and totals are computed strictly server-side from MongoDB (`new_price` → integer `amountInPaise`).
-  - Atomic conditional `findOneAndUpdate` stock reservation (`stock: { $gte: quantity }`) with compensating rollback eliminates overselling under concurrent requests.
-  - Checkout honors `Idempotency-Key` (backed by a unique `partialFilterExpression` compound index `{ userId, idempotencyKey }`).
-  - Public `POST /api/payments/webhook` verifies `x-razorpay-signature` against raw request bytes (`rawBody: true`) using `crypto.timingSafeEqual`, deduplicates `x-razorpay-event-id` in `webhook_events` (30-day TTL), and deletes the marker on unexpected failure so retries reprocess cleanly.
-  - Cart items are cleared only by the winning caller that atomically transitions an order from `pending` → `paid`.
-- **Security & Validation:**
-  - Strict `bcrypt` password hashing (no plaintext fallback), `Authorization: Bearer <token>` JWT auth, `RolesGuard` RBAC protecting admin writes, strict global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`, `transform`), and unique `crownmode/<slug>-<uuid>` Cloudinary `public_id` values.
+- **Two-Stage Search (`GET /api/products/suggestions` & `/api/products/semantic-search`):**
+  - Instant, zero-AI MongoDB regex autocomplete in the Navbar (`180 ms` debounce, `AbortController`, keyboard navigation).
+  - Semantic search powered by `gemini-embedding-001` (`outputDimensionality: 768`, `RETRIEVAL_DOCUMENT` / `RETRIEVAL_QUERY`) and MongoDB Atlas `$vectorSearch` with pre-filters (`available`, `category`, `new_price`, `stock`).
+  - Natural-language filter extraction (`category` and INR price bounds) paired with **garment-aware hybrid ranking** so specific garment searches stay sharp while occasion/vibe queries stay semantic.
+- **Scalable Pagination & Hybrid Infinite Scroll (`GET /api/products/catalog`):**
+  - Compound MongoDB indexes, parallel list/count/`minPrice` queries, server-side sorting, and `?ids=` batch lookup for `/cart` and `/checkout`.
+  - Next.js SSR Page 1 feeds TanStack Query `useInfiniteQuery` with `IntersectionObserver` auto-load followed by a `"Load More"` button so the footer stays reachable.
+- **Streaming RAG AI Stylist (`POST /api/chat/stream`):**
+  - Server-Sent Events over `POST` (`sources` → `delta` → `done` / `error`) with `AbortController` disconnect safety.
+  - Single-pass `MATCHED_IDS` header filtering ensures only genuinely matching in-stock product cards are emitted (zero extra LLM call).
+  - Versioned Redis response cache (`chat:catalog_version`) with `O(1)` invalidation on product/stock writes, plus atomic rate limiting (`X-RateLimit-*` / `Retry-After`) and graceful fail-open when Redis is offline.
+- **Variant-Level Sizes & Multi-Image Galleries:**
+  - Ordered `images[]` gallery (up to 6 images, hover peek on desktop, snap-swipe + lightbox on mobile).
+  - Normalized `variants[]` (`alpha`, `numeric`, `footwear`, `kids`, `one-size`) with automatic server-side `stock` rollup and dot-safe cart key encoding (`UK 8.5` → `UK 8~5`).
+- **Payments, Auth & Inventory Safety:**
+  - Strict server-side INR pricing (`amountInPaise`), atomic conditional `findOneAndUpdate` stock reservations (with variant rollback), `Idempotency-Key` race protection, raw-body Razorpay webhooks with `crypto.timingSafeEqual` and `webhook_events` deduplication.
+  - Stateless `tokenVersion` revocation (`POST /api/auth/logout-all`), Google ID-token sign-in (explicitly blocking admin accounts from OAuth), and RBAC (`JwtAuthGuard` + `RolesGuard`).
 
 ---
 
 ## Local Development Quickstart
 
 ### Prerequisites
-- **Node.js 22 LTS** (`.nvmrc` files included in `backend-nest/` and `frontend-next/`)
-- MongoDB Atlas cluster with `product_vector_index` created (see [`DEPLOYMENT.md`](./DEPLOYMENT.md))
-- Optional: local Redis (or Docker Compose) & Razorpay test-mode keys & Gemini API key
+- **Node.js 22 LTS** (`.nvmrc` included in `backend-nest/` and `frontend-next/`)
+- MongoDB Atlas cluster with `product_vector_index` active (see [`DEPLOYMENT.md`](./DEPLOYMENT.md))
+- Optional: local Redis (or Docker Compose), Gemini API key, Razorpay test-mode keys, and Google OAuth Web Client ID
 
 ### 1. Configure Environment Files
 ```powershell
@@ -82,16 +83,16 @@ Copy-Item backend-nest\.env.example backend-nest\.env
 Copy-Item frontend-next\.env.example frontend-next\.env.local
 Copy-Item admin\.env.example admin\.env
 ```
-Populate `MONGODB_URL`, a strong `JWT_SECRET` (≥ 16 chars), `CLOUDINARY_*`, and optional `GEMINI_API_KEY`, `REDIS_URL`, and `RAZORPAY_*` in `backend-nest/.env`.
+Populate `MONGODB_URL`, a strong `JWT_SECRET` (≥ 16 chars), `CLOUDINARY_*`, and optional `GEMINI_API_KEY`, `REDIS_URL`, `RAZORPAY_*`, and `GOOGLE_CLIENT_ID` in `backend-nest/.env`.
 
-### 2. Run Backend + Redis (Option A: Local Node, Option B: Docker Compose)
+### 2. Run Backend + Redis
 **Option A — Local Node:**
 ```powershell
 cd backend-nest
 npm install
 npm run start:dev
 ```
-**Option B — Docker Compose (`backend-nest` + `redis:7-alpine`, Mongo stays on Atlas):**
+**Option B — Docker Compose (`backend-nest` + `redis:7-alpine`, MongoDB stays on Atlas):**
 ```powershell
 docker compose up --build
 # Include the containerized Next.js storefront:
@@ -111,18 +112,13 @@ npm install
 npm run dev
 ```
 
-### 4. One-Time CLI Scripts (`backend-nest/`)
+### 4. CLI Scripts (`backend-nest/`)
 ```powershell
-# Backfill default stock=10 for legacy products missing a stock field
-npm run backfill:stock -- --dry-run
-npm run backfill:stock
-
-# Generate 768-dim Gemini embeddings for products
-npm run backfill:embeddings -- --dry-run
-npm run backfill:embeddings
-
-# Promote a signed-up user to admin (sign up via /login or POST /api/auth/signup first)
-npm run seed:admin -- you@example.com
+npm test                                    # Unit tests (node:test via tsx)
+npm run backfill:stock -- --dry-run         # Default stock=10 for items missing stock
+npm run backfill:embeddings -- --dry-run    # Generate 768-dim Gemini embeddings
+npm run seed:admin -- you@example.com       # Promote an existing user to admin
+npm run seed:capsule -- --dry-run           # Seed the curated editorial capsule
 ```
 
 ---
@@ -131,27 +127,29 @@ npm run seed:admin -- you@example.com
 
 | Area | Endpoint | Auth | Purpose |
 | --- | --- | --- | --- |
-| Health | `GET /api/health` | Public | Server, MongoDB & Redis status |
-| Auth | `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me` | Public / Bearer | Account signup (`role: 'user'`), login, profile |
-| Products | `GET /api/products`, `/new-collections`, `/popular/men`, `/semantic-search`, `/:id` | Public | Listing, curated shelves, `$vectorSearch`, detail |
+| Health | `GET /api/health` | Public | Server, MongoDB & optional Redis status |
+| Auth | `POST /api/auth/signup`, `/login`, `/google` | Public | Signup (`role: 'user'`), login, Google ID-token auth |
+| Account | `GET / PATCH /api/auth/me`, `PATCH /api/auth/password`, `POST /api/auth/logout-all` | Bearer | Profile, password rotation, sign out everywhere |
+| Addresses | `GET / POST / PATCH / DELETE /api/auth/me/addresses(/:id)` | Bearer | Saved shipping addresses (max 10) |
+| Products | `GET /api/products`, `/catalog`, `/suggestions`, `/semantic-search`, `/new-collections`, `/popular/men`, `/:id` | Public | Listing (`?ids=`), pagination, autocomplete, `$vectorSearch`, detail |
 | Products | `POST /api/products`, `PATCH /api/products/:id`, `DELETE /api/products/:id` | Admin | CRUD with auto-embedding refresh & cache bust |
-| Upload | `POST /api/upload` | Admin | Multipart image upload (`product`) → Cloudinary |
-| Cart | `GET /api/cart`, `POST /api/cart/items`, `DELETE /api/cart/items/:productId` | Bearer | Dynamic cart map (`Map<string, number>`) |
-| Chat | `POST /api/chat/stream` | Public (rate-limited) | Grounded streaming RAG assistant (SSE) |
+| Upload | `POST /api/upload`, `POST /api/upload/multiple` | Admin | Single / batch (max 6) Cloudinary uploads |
+| Cart | `GET /api/cart`, `POST /api/cart/items`, `DELETE /api/cart/items/:cartKey`, `POST /api/cart/sync` | Bearer | Variant-keyed cart & guest sync on login |
+| Wishlist | `GET /api/wishlist`, `POST /api/wishlist/items`, `DELETE /api/wishlist/items/:id`, `POST /api/wishlist/sync` | Bearer | Wishlist (max 50) & guest sync |
+| Chat | `POST /api/chat/stream` | Public (rate-limited) | Grounded streaming RAG AI Stylist (SSE) |
 | Orders | `POST /api/orders/checkout`, `POST /api/orders/verify` | Bearer | Atomic reservation + Razorpay init/verify |
-| Orders | `GET /api/orders/my`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel` | Bearer | Customer order history, detail & cancel |
+| Orders | `GET /api/orders/my`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel` | Bearer | Order history, receipt & cancel/restock |
 | Orders | `GET /api/orders`, `POST /api/orders/admin/expire-stale` | Admin | Admin order table & stale reservation expiry |
-| Webhook | `POST /api/payments/webhook` | HMAC Signature | Idempotent Razorpay event handler |
+| Webhook | `POST /api/payments/webhook` | HMAC Signature | Idempotent Razorpay raw-body webhook handler |
 
 ---
 
 ## Known Trade-Offs
 
 - **JWT storage (`localStorage`):** Chosen in `frontend-next/` and `admin/` for straightforward cross-origin deployment on Vercel/Render. For stronger XSS protection, migrate session tokens into `HttpOnly`, `Secure`, `SameSite` cookies via a Next.js BFF route handler.
-- **Standalone Next.js multiple lockfiles:** Root `package-lock.json` coexists with `frontend-next/package-lock.json` until legacy apps are retired; `next build` logs a benign workspace-root notice.
 
 ---
 
 ## Deployment
 
-See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for Render, Vercel, Upstash Redis, MongoDB Atlas Vector Search, Razorpay webhook setup, and the pre-retirement checklist for legacy `backend/` and `frontend/`.
+See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for Render, Vercel, Upstash Redis, MongoDB Atlas Vector Search, Google OAuth, and Razorpay webhook configuration.
